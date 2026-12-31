@@ -21,6 +21,9 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .oc-velo{position:fixed;inset:0;background:rgba(22,27,32,.7);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
 .oc-foglio{background:#fff;border-radius:14px;padding:22px 18px;max-width:440px;width:100%;max-height:92vh;overflow:auto}.oc-foglio h2{text-transform:uppercase;font-size:22px;line-height:1.15;margin-bottom:6px}
 .oc-foglio h3{margin:14px 0 4px;font-size:16px;text-transform:uppercase}.oc-foglio p{font-size:14px;margin-bottom:8px}
+#esci-risparmia details{border-top:1px solid var(--linea)}#esci-risparmia summary{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:46px;cursor:pointer;font-family:'Saira Condensed';font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.4px;list-style:none}
+#esci-risparmia summary::-webkit-details-marker{display:none}#esci-risparmia summary::after{content:"+";color:var(--blu);font-size:20px}#esci-risparmia details[open] summary::after{content:"−"}#esci-risparmia summary small{margin-left:auto;text-transform:none;letter-spacing:0;font-family:'Saira';font-weight:400;color:var(--grigio);font-size:13px}
+#esci-risparmia details>div{padding-bottom:12px}#esci-risparmia .oc-si:first-child{border-top:0}
 .oc-otto{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}.oc-otto .chip{justify-content:center;padding:12px 8px;font-size:14px}
 </style>`);
 
@@ -54,12 +57,13 @@ function benvenuto(){
 /* ---- riquadri nuovi */
 const nuovo = (i, prima) => { const s = document.createElement("section"); s.className = "calcolatore oc-sez"; s.id = i; prima.before(s); return s };
 const mappa = id("sezione-mappa") || main.lastElementChild;
-const guida = nuovo("esci-risparmia", mappa), auto = nuovo("mia-auto", mappa), nota = nuovo("nota-spese", mappa);
+const blocco = nuovo("esci-risparmia", mappa);
+blocco.innerHTML = `<div id="oc-guida"></div><details id="oc-d-voce"><summary>Quando parla</summary><div></div></details><details id="mia-auto"><summary>La mia auto</summary><div></div></details><details id="nota-spese"><summary>Nota spese in PDF</summary><div></div></details><button class="oc-link" data-az="privacy" style="font-size:13px">Privacy e pagamenti dell'app</button>`;
+const guida = id("oc-guida"), dentro = i => document.querySelector(`#${i} > div`), voci = dentro("oc-d-voce"), auto = dentro("mia-auto"), nota = dentro("nota-spese");
 const az = document.querySelector(".header-azioni") || document.querySelector(".header-inner");
-if (az){ const b = document.createElement("button"); b.className = "btn-dona"; b.style.cursor = "pointer"; b.textContent = "🚗 Esci e risparmia"; b.onclick = () => guida.scrollIntoView({behavior:"smooth", block:"start"}); az.append(b) }
+if (az){ const b = document.createElement("button"); b.className = "btn-dona"; b.style.cursor = "pointer"; b.textContent = "🚗 Esci e risparmia"; b.onclick = () => blocco.scrollIntoView({behavior:"smooth", block:"start"}); az.append(b) }
 if (window.ocVoce){
   ocVoce("Esci e risparmia", "esci-risparmia", '<path d="M8 21V9a5 5 0 0 1 5-5h6M15 1l4 3-4 3"/>');
-  ocVoce("La mia auto", "mia-auto", '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2"/>');
 }
 const si = (k, t, s) => `<label class="oc-si"><span>${t}<small>${s}</small></span><input type="checkbox" data-si="${k}" ${(P[k] ?? true) ? "checked" : ""}></label>`;
 const campo = (k, t, v) => `<div class="calc-campo"><label for="oc-${k}">${t}</label><input id="oc-${k}" data-num="${k}" inputmode="decimal" value="${esc2(v)}"></div>`;
@@ -73,20 +77,23 @@ function disegna(){
     if ((P.avvioAuto ?? true) && !S.bluetooth) per.push(["bluetooth","Riconoscere l'auto","Per accorgersi che il telefono si è collegato al Bluetooth dell'auto."]);
     if (!S.notifiche) per.push(["notifiche","Notifiche","Per lasciarti scritto il consiglio, con il tasto «Portami lì»."]);
   }
-  guida.innerHTML = `<h2>🚗 Esci e risparmia</h2><p class="calc-sotto">Tieni aperto il tuo navigatore. Quando ti colleghi all'auto una voce ti dice ${e ? "la ricarica adatta più vicina" : "il distributore che conviene oggi"}, e in autostrada ${e ? "le uscite con una ricarica rapida" : "a quale uscita uscire, quanto dista e quanto risparmi"}.</p>
-  ${!P.alim ? `<button class="oc-btn" data-az="benvenuto">Scegli la tua auto</button>` : !S.pro ? `<div class="oc-pan"><b>${S.prezzo ? esc2(S.prezzo) + " all'anno" : "In abbonamento annuale"}</b><p>Comprende la voce in autostrada e sulle strade normali e la nota spese in PDF. Tutto il resto dell'app resta gratis.</p></div>
-  <button class="oc-btn giallo" data-az="abbona">Abbonati con Google Play</button><p class="calc-sotto" style="margin:10px 0 0">Si rinnova ogni anno, lo disdici quando vuoi da Google Play.</p>${S.messaggio ? `<p style="color:var(--rosso);font-size:14px">${esc2(S.messaggio)}</p>` : ""}
-  <button class="oc-link" data-az="ripristina">Ho già pagato</button> · <button class="oc-link" data-az="esempio">Senti un esempio</button><br>`
-  : `<div class="oc-pan"><b>${S.attivo ? esc2(S.stato) : "Voce spenta"}</b>${S.ultimo ? `<p>${esc2(S.ultimo)}</p>` : ""}</div>
-  <button class="oc-btn ${S.attivo ? "chiaro" : ""}" data-az="${S.attivo ? "ferma" : "avvia"}">${S.attivo ? "Ferma" : "Avvia adesso"}</button><button class="oc-link" data-az="esempio">Senti un esempio</button>
-  ${per.map(p => `<div class="oc-si"><span>${p[1]}<small>${p[2]}</small></span><button class="btn-aggiorna" data-perm="${p[0]}" style="width:auto;padding:9px 14px">Attiva</button></div>`).join("")}
-  ${si("avvioAuto","Parte quando mi collego all'auto","Con il Bluetooth dell'auto.")}${si("allaPartenza","Alla partenza",e ? "La ricarica adatta più vicina." : "Il distributore più conveniente vicino a te.")}
-  ${e ? "" : si("strade","Sulle strade normali","Un distributore davanti a te che costa meno della zona.")}${si("autostrada","In autostrada",e ? "Le ricariche rapide vicino alle uscite." : "Le uscite dove si risparmia.")}
-  <p class="calc-sotto" style="margin:12px 0 0">${e ? "" : "Di solito si risparmiano da 1 a 3 euro su 40 litri. "}Prezzi del ${esc2((S.dataPrezzi || "giorno").replace(/-/g, "/"))}: al distributore fa fede il cartello.${S.prova ? " Versione di prova, tutto sbloccato." : ` <button class="oc-link" data-az="gestisci" style="padding:0">Gestisci l'abbonamento</button>`}</p>`}
-  <button class="oc-link" data-az="privacy">Privacy e pagamenti dell'app</button>`;
+  const nomeAuto = (ALIM.find(a => a[0] === P.alim) || [])[1];
+  guida.innerHTML = `<h2>🚗 Esci e risparmia</h2>
+  ${!P.alim ? `<p class="calc-sotto">Una voce ti dice dove conviene ${e ? "ricaricare" : "fare il pieno"} mentre guidi.</p><button class="oc-btn" data-az="benvenuto">Scegli la tua auto</button>` : !S.pro ? `<p class="calc-sotto">Mentre guidi, una voce ti dice dove conviene ${e ? "ricaricare" : "fare il pieno"} e a quale uscita. Il tuo navigatore resta aperto. Comprende la nota spese in PDF.</p>
+  <button class="oc-btn giallo" data-az="abbona">Abbonati${S.prezzo ? ": " + esc2(S.prezzo) + " all'anno" : ""}</button><p class="calc-sotto" style="margin:8px 0 0">Paghi con Google Play, si rinnova ogni anno e lo disdici quando vuoi. Tutto il resto dell'app è gratis.</p>${S.messaggio ? `<p style="color:var(--rosso);font-size:14px">${esc2(S.messaggio)}</p>` : ""}
+  <button class="oc-link" data-az="ripristina">Ho già pagato</button> · <button class="oc-link" data-az="esempio">Senti un esempio</button>`
+  : `<div class="oc-pan"><b>${S.attivo ? esc2(S.stato) : "Voce spenta"}</b>${S.ultimo ? `<p>${esc2(S.ultimo)}</p>` : S.attivo ? "" : `<p>${(P.avvioAuto ?? true) && S.sempre && S.bluetooth ? "Si accende da sola quando ti colleghi all'auto." : "Accendila prima di partire e tieni aperto il navigatore."}</p>`}</div>
+  <button class="oc-btn ${S.attivo ? "chiaro" : ""}" data-az="${S.attivo ? "ferma" : "avvia"}">${S.attivo ? "Ferma" : "Avvia adesso"}</button>
+  ${per.map(p => `<div class="oc-si" style="border-top:0"><span>${p[1]}<small>${p[2]}</small></span><button class="btn-aggiorna" data-perm="${p[0]}" style="width:auto;padding:9px 14px">Attiva</button></div>`).join("")}<div style="height:10px"></div>`}`;
+  id("oc-d-voce").hidden = !(S.pro && P.alim);
+  document.querySelector("#mia-auto summary").innerHTML = `La mia auto<small>${nomeAuto || "da scegliere"}</small>`;
+  voci.innerHTML = `${si("avvioAuto","Quando mi collego all'auto","Parte da sola con il Bluetooth.")}${si("allaPartenza","Alla partenza",e ? "La ricarica adatta più vicina." : "Il distributore più conveniente vicino a te.")}
+  ${e ? "" : si("strade","Sulle strade normali","Un distributore davanti a te che costa meno.")}${si("autostrada","In autostrada",e ? "Le ricariche rapide vicino alle uscite." : "L'uscita dove si risparmia.")}
+  <button class="oc-link" data-az="esempio">Senti un esempio</button>
+  <p class="calc-sotto" style="margin:0">${e ? "" : "Di solito si risparmiano da 1 a 3 euro su 40 litri. "}Prezzi del ${esc2((S.dataPrezzi || "giorno").replace(/-/g, "/"))}: al distributore fa fede il cartello.${S.prova ? " Versione di prova, tutto sbloccato." : ` <button class="oc-link" data-az="gestisci" style="padding:0">Gestisci l'abbonamento</button>`}</p>`;
 
   const prese = (P.prese || "Type 2,CCS2").split(",");
-  auto.innerHTML = `<h2>🔧 La mia auto</h2><p class="calc-sotto">Vale per i prezzi che vedi aprendo l'app, per i calcolatori e per la voce.</p><div class="calc-griglia">
+  auto.innerHTML = `<div class="calc-griglia">
   ${tendina("alim","Alimentazione",[...(P.alim ? [] : [["","Scegli"]]),...ALIM],P.alim || "")}
   ${P.alim && !e ? campo("litri",P.alim === "metano" ? "Chili per pieno" : "Litri per pieno",P.litri || 40) + campo("kmLitro",P.alim === "metano" ? "Km con un chilo" : "Km con un litro",P.kmLitro || 15) + tendina("soglia","Parla se risparmio almeno",[1,2,3,5].map(x => [x,x + " €"]),P.soglia || 2) : ""}
   ${P.alim ? tendina("raggio","Cerca entro",[3,5,8,15,25].map(x => [x,x + " km"]),P.raggio || 8) : ""}
@@ -95,7 +102,7 @@ function disegna(){
   ${spina() ? `<div class="chips" role="group" aria-label="Prese dell'auto">${["Type 2","CCS2","CHAdeMO"].map(x => `<button class="chip ${prese.includes(x) ? "attivo" : ""}" aria-pressed="${prese.includes(x)}" data-presa="${x}">${x}</button>`).join("")}</div>` : ""}`;
 
   const mesi = [...new Set(spese.map(x => x.data.slice(0, 7)))].sort().reverse();
-  nota.innerHTML = `<h2>🧾 Nota spese in PDF</h2><p class="calc-sotto">Per chi ha la partita IVA: segni i rifornimenti e ti fai il riepilogo del mese. È un promemoria, non sostituisce la fattura elettronica.</p>
+  nota.innerHTML = `<p class="calc-sotto">Segni i rifornimenti e ti fai il riepilogo del mese. Non sostituisce la fattura elettronica.</p>
   ${!S.pro ? `<p class="calc-sotto">Compresa nell'abbonamento «Esci e risparmia».</p>` : `<div class="calc-griglia"><div class="calc-campo"><label for="ns-data">Data</label><input type="date" id="ns-data" value="${oggi()}"></div>
   <div class="calc-campo"><label for="ns-dove">Distributore</label><input id="ns-dove" maxlength="60"></div><div class="calc-campo"><label for="ns-q">${e ? "kWh" : P.alim === "metano" ? "Chili" : "Litri"}</label><input id="ns-q" inputmode="decimal"></div>
   <div class="calc-campo"><label for="ns-euro">Importo in €</label><input id="ns-euro" inputmode="decimal"></div><div class="calc-campo"><label for="ns-km">Km dell'auto</label><input id="ns-km" inputmode="numeric"></div>
@@ -176,7 +183,7 @@ AppNativa.onmessage = e => {
     let n = 0; const t = setInterval(() => { let ok = false; try { ok = !!DATI } catch (x) {} if (ok || ++n > 60){ clearInterval(t); if (P.alim) adatta() } }, 250);
     if (!P.alim && !m.rimandato) benvenuto();
   }
-  if (m.vai) guida.scrollIntoView();
+  if (m.vai) blocco.scrollIntoView();
 };
 manda("stato");
 setInterval(() => { if (S.attivo && !document.hidden) manda("stato") }, 4000);
