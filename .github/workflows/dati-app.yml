@@ -1,0 +1,21 @@
+name: Dati mappa per l'app
+# Autostrade, uscite e colonnine da OpenStreetMap: cambiano poco, si rifanno solo quando serve.
+on:
+  workflow_dispatch:
+  push:
+    branches: [app-android]
+    paths: ['app/strumenti/genera_dati.py']
+permissions:
+  contents: write
+jobs:
+  dati:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p app/android/app/src/main/assets && python3 app/strumenti/genera_dati.py app/android/app/src/main/assets
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app/android/app/src/main/assets
+          git diff --quiet --cached || git commit -m "Dati mappa per l'app"
+          git pull --rebase origin app-android && git push
