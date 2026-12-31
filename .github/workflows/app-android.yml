@@ -1,0 +1,35 @@
+name: Compila l'app Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [app-android]
+    paths: ['app/android/**', '.github/workflows/app-android.yml']
+permissions:
+  contents: write
+concurrency:
+  group: app-android
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - name: Compila (APK di prova + controllo della versione Play)
+        working-directory: app/android
+        run: gradle assembleProvaDebug compilePlayReleaseJavaWithJavac lintProvaDebug --no-daemon -PversionCode=$((GITHUB_RUN_NUMBER))
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint
+          path: app/android/app/build/reports/
+      - name: Pubblica l'APK di prova
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp app/android/app/build/outputs/apk/prova/debug/app-prova-debug.apk OsservaCarburanti.apk
+          gh release delete app-prova --cleanup-tag --yes || true
+          gh release create app-prova OsservaCarburanti.apk --prerelease --target "$GITHUB_SHA" --title "App Android di prova" --notes "versionCode: ${GITHUB_RUN_NUMBER}"

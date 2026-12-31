@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Osserva Carburanti</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#14202e,#edf1f5);--soft:light-dark(#546070,#a9b4c0);--linea:light-dark(#d9dfe6,#2c353f);--blu:light-dark(#0b57d0,#8ab4ff);--sublu:light-dark(#fff,#08203f);--verde:light-dark(#0c7a43,#6fd79f);--piano:light-dark(#eef3fb,#1a222b);--rosso:light-dark(#b3261e,#ffb4ab)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif;overflow-wrap:break-word}
+main{padding:20px 18px 40px;max-width:640px;margin:auto}
+h1{font-size:28px;line-height:1.15;margin:4px 0 8px}h2{font-size:20px;line-height:1.25;margin:32px 0 8px}
+p{margin:0 0 12px}.soft{color:var(--soft)}small,.piccolo{font-size:15px;color:var(--soft)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:50px;border:0;border-radius:12px;padding:12px 18px;background:var(--piano);color:var(--ink);font-weight:600;cursor:pointer}
+.primo{background:var(--blu);color:var(--sublu);width:100%;font-size:19px;min-height:60px}
+.link{background:none;color:var(--blu);padding:8px 0;min-height:44px}
+select,input:not([type=checkbox]):not([type=radio]),textarea{width:100%;min-height:50px;border:1px solid var(--linea);border-radius:10px;background:var(--bg);padding:10px 12px;font-size:17px}
+textarea{min-height:130px}
+label.campo{display:block;margin:16px 0;font-weight:600}label.campo>*{margin-top:6px;font-weight:400}label.campo small{display:block}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:12px}.due .campo{margin:0;display:flex;flex-direction:column;justify-content:space-between}
+.scelte{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+.scelte button[aria-pressed=true],.fila button[aria-pressed=true]{background:var(--blu);color:var(--sublu)}
+.fila{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.fila button{min-height:44px;padding:8px 14px;font-weight:500}
+.si{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--linea)}
+.si input{width:26px;height:26px;flex:none;accent-color:var(--blu)}.si small{display:block}
+.stato{background:var(--piano);border-radius:16px;padding:18px;margin:16px 0}.stato b{font-size:20px;display:block;line-height:1.3}
+.riga{padding:16px 0;border-bottom:1px solid var(--linea);display:grid;grid-template-columns:1fr auto;gap:2px 14px}
+.riga b{font-size:18px}.riga .pz{font-size:22px;font-weight:700;text-align:right;white-space:nowrap}.riga .az{grid-column:1/-1;display:flex;gap:18px}
+.bene{color:var(--verde);font-weight:600}.male{color:var(--rosso)}
+[hidden]{display:none!important}:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+</style>
+<main id="casa"></main>
+<script>
+"use strict";
+const N = window.AppNativa, casa = document.getElementById("casa");
+const leggi = f => { try { return JSON.parse(f()) } catch (e) { return {} } };
+let P = Object.assign({}, leggi(() => N.profilo())), S = leggi(() => N.stato()), vista = "guida", bozza = null, dati = null, ordine = "conviene", ricarica = false, filtro = "adatte", esito = "", testoSegn = "", catSegn = "Qualcosa non funziona";
+const ALIM = [["benzina","Benzina"],["gasolio","Gasolio"],["gpl","GPL e benzina"],["metano","Metano e benzina"],["ibrida","Ibrida a benzina"],["ibrida_gasolio","Ibrida a gasolio"],["plugin","Ibrida con la spina"],["elettrica","Solo elettrica"]];
+const CONSUMI = {benzina:15,gasolio:18,gpl:11,metano:20,ibrida:20,ibrida_gasolio:20,plugin:17,elettrica:15}, LITRI = {gpl:35,metano:12};
+const spina = p => p.alim == "plugin" || p.alim == "elettrica", brucia = p => p.alim != "elettrica";
+const NOMEC = p => ({gasolio:"gasolio",ibrida_gasolio:"gasolio",gpl:"GPL",metano:"metano"})[p.alim] || "benzina";
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const eur = (n, d = 2) => n.toLocaleString("it-IT", {minimumFractionDigits:d, maximumFractionDigits:d}) + " €";
+const km = n => n < 1 ? Math.max(100, Math.round(n * 10) * 100) + " m" : n.toLocaleString("it-IT", {maximumFractionDigits:1}) + " km";
+const salva = () => N && N.salva(JSON.stringify(P));
+const disegna = h => { casa.innerHTML = h };
+const si = (k, t, s, d = true) => `<label class="si"><span>${t}${s ? `<small>${s}</small>` : ""}</span><input type="checkbox" data-si="${k}" ${(P[k] ?? d) ? "checked" : ""}></label>`;
+
+function mostra(v) {
+  vista = v; S = leggi(() => N.stato());
+  if (!P.alim && v != "privacy") return profilo(true);
+  ({guida, vicino, auto: () => profilo(false), segnala, privacy})[v]();
+  scrollTo(0, 0);
+}
+function aggiorna() {
+  S = leggi(() => N.stato());
+  if (vista == "guida" && P.alim) { const y = scrollY; guida(); scrollTo(0, y) }
+}
+
+/* ---- guida */
+function guida() {
+  const permessi = [];
+  if (!S.posizione) permessi.push(["posizione", "Posizione precisa", "Serve per sapere quali distributori hai vicino. La posizione resta sul telefono."]);
+  else if ((P.avvioAuto ?? true) && !S.sempre) permessi.push(["sempre", "Partenza da sola", "Osserva Carburanti usa la posizione anche quando l'app è chiusa, solo mentre il telefono è collegato alla tua auto, per dirti dove conviene. Nella schermata di Android scegli «Consenti sempre». Se non vuoi, tocchi tu Avvia."]);
+  if ((P.avvioAuto ?? true) && !S.bluetooth) permessi.push(["bluetooth", "Riconoscere l'auto", "Serve ad accorgersi che il telefono si è collegato al Bluetooth dell'auto."]);
+  if (!S.notifiche) permessi.push(["notifiche", "Notifiche", "Per lasciarti scritto il consiglio, con il tasto «Portami lì»."]);
+  disegna(`<h1>Esci e risparmia</h1>
+  <p class="soft">Tieni aperto il tuo navigatore. Quando ti colleghi all'auto ti dico dove conviene ${brucia(P) ? "fare " + NOMEC(P) : "ricaricare"}, e lungo la strada parlo solo se vale la pena.</p>
+  ${S.pro ? `<div class="stato"><b>${S.attivo ? esc(S.stato) : "Guida spenta"}</b>${S.ultimo ? `<p style="margin:10px 0 0">${esc(S.ultimo)}</p>` : ""}</div>
+  <button class="primo" data-az="${S.attivo ? "ferma" : "avvia"}">${S.attivo ? "Ferma" : "Avvia adesso"}</button>
+  <button class="link" data-az="esempio">Senti un esempio</button>` : abbonamento()}
+  ${permessi.length ? `<h2>Da attivare</h2>` + permessi.map(p => `<div class="si"><span>${p[1]}<small>${p[2]}</small></span><button data-perm="${p[0]}">Attiva</button></div>`).join("") : ""}
+  <h2>Quando parlo</h2>
+  ${si("avvioAuto", "Parti quando mi collego all'auto", "Con il Bluetooth dell'auto, anche con Android Auto.")}
+  ${si("allaPartenza", "Alla partenza", brucia(P) ? "Il distributore più conveniente vicino a te." : "La ricarica adatta più vicina.")}
+  ${brucia(P) ? si("strade", "Sulle strade normali", "Un distributore davanti a te che costa meno della zona.") : ""}
+  ${si("autostrada", "In autostrada", brucia(P) ? "L'uscita dove risparmi più che in area di servizio." : "Le ricariche rapide vicino alle uscite.")}
+  ${S.pro && !S.prova ? `<h2>Abbonamento</h2><p>Attivo. Lo gestisci o lo disdici da Google Play.</p><button data-az="gestisci">Apri Google Play</button>` : ""}
+  <p class="piccolo" style="margin-top:28px">${S.dataPrezzi ? "Prezzi del ministero (MIMIT) del " + esc(S.dataPrezzi.replace(/-/g, "/")) + ". " : "Sto scaricando i prezzi. "}Al distributore possono essere cambiati: guarda sempre il cartello.${S.prova ? " Versione di prova: è tutto sbloccato." : ""}</p>
+  <button class="link" data-vai="segnala">Qualcosa non va? Scrivimi</button>`);
+}
+const abbonamento = () => `<div class="stato"><b>La guida a voce è in abbonamento${S.prezzo ? ": " + esc(S.prezzo) + " all'anno" : ""}</b>
+  <p style="margin:10px 0 0">Prezzi, mappa, colonnine e avvisi sul telefono restano gratis. Paghi con Google Play, si rinnova ogni anno e lo disdici quando vuoi.</p>${S.messaggio ? `<p class="male">${esc(S.messaggio)}</p>` : ""}</div>
+  <button class="primo" data-az="abbona">Abbonati</button><button class="link" data-az="ripristina">Ho già pagato</button>`;
+
+/* ---- vicino a me */
+function vicino() {
+  if (!brucia(P)) ricarica = true; else if (!spina(P)) ricarica = false;
+  disegna(`<h1>Vicino a me</h1>
+  ${P.alim == "plugin" ? `<div class="fila"><button data-ric="0" aria-pressed="${!ricarica}">Benzina</button><button data-ric="1" aria-pressed="${ricarica}">Ricarica</button></div>` : ""}
+  <div class="fila">${(ricarica ? [["adatte","Adatte alla mia auto"],["rapide","Solo rapide"],["tutte","Tutte"]] : [["conviene","Conviene di più"],["prezzo","Prezzo"],["km","Distanza"]]).map(x => `<button data-ord="${x[0]}" aria-pressed="${x[0] == (ricarica ? filtro : ordine)}">${x[1]}</button>`).join("")}</div>
+  <div id="lista"><p class="soft">Cerco qui intorno…</p></div>`);
+  if (dati && dati.ric == ricarica && Date.now() - dati.ora < 180000) lista(); else { dati = null; N.vicini(ricarica) }
+}
+function vicini(o) { if (vista != "vicino") return; dati = Object.assign(o, {ric: ricarica, ora: Date.now()}); if (!o.errore) lista(); else {
+  dati = null; const E = {permesso:"Per cercare qui intorno mi serve la posizione.", posizione:"Non trovo la tua posizione. Accendi il GPS e riprova.", rete:"Non riesco a scaricare i prezzi. Controlla la connessione.", dati:"I dati non si leggono. Riprova tra poco."};
+  document.getElementById("lista").innerHTML = `<p>${E[o.errore] || E.dati}</p><button data-${o.errore == "permesso" ? 'perm="posizione">Attiva la posizione' : 'vai="vicino">Riprova'}</button>` } }
+function tempo(c) {
+  const b = +P.batteria || 0; if (!b || !c.kw) return "";
+  const m = c.kw >= 43 ? Math.min(c.kw, +P.maxDc || 100) * .75 : Math.min(c.kw, +P.maxAc || 11), t = Math.round(b * .6 / m * 60 / 5) * 5;
+  return `Dal 20 all'80% ci vogliono circa ${t >= 60 ? Math.floor(t / 60) + (t >= 120 ? " ore" : " ora") + (t % 60 ? " e " + t % 60 + " minuti" : "") : t + " minuti"}`;
+}
+function lista() {
+  let l = dati.lista.slice(), h;
+  if (ricarica) {
+    if (filtro != "tutte") l = l.filter(c => c.compatibile && (filtro != "rapide" || c.rapida));
+    h = l.slice(0, 40).map((c, i) => `<div class="riga"><b>${esc(c.nome)}</b><span class="pz">${c.kw ? c.kw + " kW" : "?"}</span>
+      <span class="soft">${esc(c.dove)}${c.dove ? ", " : ""}${km(c.km)}</span><span class="${c.rapida ? "bene" : "soft"}" style="text-align:right">${c.rapida ? "Rapida" : c.kw ? "Lenta" : ""}</span>
+      <span style="grid-column:1/-1">${c.certa ? "Prese: " + esc(c.prese.join(", ")) : "Tipo di presa non indicato"}${c.kw ? "" : ". Potenza non indicata"}${c.posti ? ". Posti: " + esc(c.posti) : ""}${c.orari ? ". Orario: " + (c.orari == "24/7" ? "sempre aperta" : esc(c.orari)) : ""}${c.gratis == "0" ? ". Indicata come gratuita" : ""}</span>
+      ${tempo(c) ? `<span class="piccolo" style="grid-column:1/-1">${tempo(c)}</span>` : ""}${azioni(c, "colonnina")}</div>`).join("") || `<p>Qui intorno non ne trovo. Prova «Tutte».</p>`;
+    h += `<p class="piccolo" style="margin-top:20px">Dati © collaboratori di OpenStreetMap: qualche colonnina può mancare o essere cambiata. Non so se in questo momento è libera o guasta.</p>`;
+  } else {
+    l.sort((a, b) => ordine == "km" ? a.km - b.km : (a.dubbio - b.dubbio) || (ordine == "prezzo" ? a.prezzo - b.prezzo : b.netto - a.netto));
+    h = (dati.tipico ? `<p class="soft">Prezzo tipico qui per ${NOMEC(P)}: ${eur(dati.tipico, 3)}</p>` : "") + (l.slice(0, 40).map(c => `<div class="riga"><b>${esc(c.nome)}</b><span class="pz">${eur(c.prezzo, 3)}</span>
+      <span class="soft">${esc(c.dove)}, circa ${km(c.km)}${c.servito ? ", servito" : ""}</span><span class="${c.netto >= .5 && !c.dubbio ? "bene" : "soft"}" style="text-align:right">${c.dubbio ? "Prezzo da verificare" : c.netto >= .5 ? "−" + eur(c.netto) : ""}</span>${azioni(c, "distributore")}</div>`).join("") || `<p>Nessun distributore entro ${P.raggio || 8} km.</p>`)
+      + `<p class="piccolo" style="margin-top:20px">Il risparmio è su ${P.litri || 40} ${P.alim == "metano" ? "kg" : "litri"} rispetto al prezzo tipico della zona, tolto il carburante per arrivarci.</p>`;
+  }
+  document.getElementById("lista").innerHTML = h;
+}
+const azioni = (c, t) => `<span class="az"><button class="link" data-nav="${c.la},${c.lo},${esc(c.nome)}">Portami lì</button><button class="link" data-segn="${esc(`${t} ${c.nome}, ${c.dove} (${c.la}, ${c.lo})`)}">Segnala un errore</button></span>`;
+
+/* ---- profilo auto */
+function profilo(primo) {
+  if (primo && !bozza) bozza = {};
+  const p = primo ? bozza : P, prese = (p.prese || "Tipo 2,CCS2").split(",");
+  const disp = primo || !S.bluetooth ? [] : leggi(() => N.dispositivi());
+  disegna(`<h1>${primo ? "Che auto hai?" : "La mia auto"}</h1><p class="soft">${primo ? "Lo chiedo una volta sola: così ti dico solo quello che serve a te." : "Le modifiche si salvano da sole."}</p>
+  <div class="scelte">${ALIM.map(a => `<button data-alim="${a[0]}" aria-pressed="${p.alim == a[0]}">${a[1]}</button>`).join("")}</div>
+  ${p.alim ? `${brucia(p) ? `<div class="due"><label class="campo">${p.alim == "metano" ? "Chili" : "Litri"} per pieno<input inputmode="decimal" data-num="litri" value="${p.litri || 40}"></label>
+  <label class="campo">Km con un ${p.alim == "metano" ? "chilo" : "litro"}<input inputmode="decimal" data-num="kmLitro" value="${p.kmLitro || 15}"></label></div>` : ""}
+  ${p.alim == "gpl" || p.alim == "metano" ? `<p class="piccolo" style="margin-top:12px">Ti consiglio sempre ${p.alim == "gpl" ? "il GPL" : "il metano"}, perché è quello che ti fa spendere meno.</p>` : ""}
+  ${spina(p) ? `<h2>Ricarica</h2><p>Prese della tua auto</p><div class="fila">${["Tipo 2","CCS2","CHAdeMO"].map(x => `<button data-presa="${x}" aria-pressed="${prese.includes(x)}">${x}</button>`).join("")}</div>
+  <label class="campo">Potenza minima che ti interessa<select data-sel="kwMin">${[[0,"Qualsiasi"],[11,"Almeno 11 kW"],[22,"Almeno 22 kW"],[50,"Rapida, da 50 kW"],[100,"Molto rapida, da 100 kW"]].map(x => `<option value="${x[0]}" ${(p.kwMin || 0) == x[0] ? "selected" : ""}>${x[1]}</option>`).join("")}</select></label>
+  <label class="campo">Batteria in kWh<small>Facoltativo, serve a stimare i tempi di ricarica.</small><input inputmode="decimal" data-num="batteria" value="${p.batteria || ""}"></label>
+  <div class="due"><label class="campo">Massimo in corrente alternata (kW)<input inputmode="decimal" data-num="maxAc" value="${p.maxAc || 11}"></label><label class="campo">Massimo in corrente continua (kW)<input inputmode="decimal" data-num="maxDc" value="${p.maxDc || 100}"></label></div>` : ""}` : ""}
+  ${primo ? (p.alim ? `<button class="primo" style="margin-top:24px" data-az="fatto">Fatto</button>` : "") : `
+  <h2>Consigli</h2>
+  ${brucia(p) ? `<label class="campo">Parla se risparmio almeno<select data-sel="soglia">${[1,2,3,5].map(x => `<option value="${x}" ${(p.soglia || 2) == x ? "selected" : ""}>${x} euro</option>`).join("")}</select></label>` : ""}
+  <label class="campo">Cerca entro<select data-sel="raggio">${[3,5,8,15,25].map(x => `<option value="${x}" ${(p.raggio || 8) == x ? "selected" : ""}>${x} km</option>`).join("")}</select></label>
+  ${S.bluetooth && disp.length ? `<label class="campo">Bluetooth dell'auto<small>Se non parte da sola, scegli qui la tua auto.</small><select data-sel="dispositivo"><option value="">Riconoscila da sola</option>${disp.map(d => `<option value="${esc(d.id)}" ${p.dispositivo == d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}</select></label>` : ""}
+  ${brucia(p) ? `<label class="campo">Avvisami quando ${NOMEC(p)} scende a<small>Prezzo al ${p.alim == "metano" ? "chilo" : "litro"}, per esempio 1,75. Guardo una o due volte al giorno nella zona dell'ultima ricerca. Vuoto: nessun avviso.</small><input inputmode="decimal" data-num="prezzoSotto" value="${p.prezzoSotto ? String(p.prezzoSotto).replace(".", ",") : ""}"></label>` : ""}
+  <h2>Altro</h2><button class="link" data-vai="segnala">Segnala un problema o un'idea</button><br><button class="link" data-vai="privacy">Privacy</button>
+  <p class="piccolo">Versione ${esc(S.versione)}. Prezzi: MIMIT. Strade e colonnine: © collaboratori di OpenStreetMap, licenza ODbL.</p>`}`);
+}
+
+/* ---- segnalazioni */
+const diagnosi = () => `App ${S.versione}, Android ${S.android}, ${S.telefono}, auto ${P.alim || "?"}, prezzi del ${S.dataPrezzi || "?"}`;
+function segnala() {
+  disegna(`<h1>Scrivimi</h1><p class="soft">Leggo tutto: serve a migliorare l'app.</p>
+  <label class="campo">Di cosa si tratta<select id="cat">${["Qualcosa non funziona","Prezzo o distributore sbagliato","Colonnina sbagliata o guasta","Avviso a voce sbagliato","Ho un'idea"].map(x => `<option ${x == catSegn ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+  <label class="campo">Racconta<textarea id="testo" maxlength="2000">${esc(testoSegn)}</textarea></label>
+  <label class="campo">Email<small>Facoltativa, solo se vuoi una risposta.</small><input id="mail" type="email"></label>
+  <p class="piccolo">Insieme al messaggio parte solo questo: ${esc(diagnosi())}.</p>
+  <button class="primo" data-az="manda">Invia</button><p id="esito" role="status" style="margin-top:14px"></p>`);
+}
+const messaggio = () => ({categoria: document.getElementById("cat").value, testo: document.getElementById("testo").value.trim(), email: document.getElementById("mail").value.trim(), info: diagnosi()});
+function segnalato(ok) {
+  const e = document.getElementById("esito"); if (!e) return;
+  if (ok) { testoSegn = ""; document.getElementById("testo").value = ""; e.textContent = "Arrivato, grazie." }
+  else e.innerHTML = `Non sono riuscito a mandarlo da qui. <button data-az="email" style="width:100%;margin-top:10px">Mandalo con la tua email</button>`;
+}
+
+function privacy() {
+  disegna(`<h1>Privacy</h1>
+  <h2>Posizione</h2><p>L'app usa la posizione per trovare distributori, uscite e colonnine vicino a te. Se scegli «Consenti sempre», la usa anche ad app chiusa, ma solo mentre la guida è accesa. Il calcolo si fa sul telefono: la posizione non viene inviata a noi, né salvata come percorso. Resta sul telefono solo il punto dell'ultima ricerca, per gli avvisi di prezzo.</p>
+  <h2>Pagamenti</h2><p>L'abbonamento si paga con Google Play. Noi non vediamo carte, conti o dati di pagamento: sappiamo solo se l'abbonamento è attivo. Si disdice da Google Play.</p>
+  <h2>Segnalazioni</h2><p>Se ci scrivi riceviamo il testo, l'email se la metti, la versione dell'app, il modello del telefono e il tipo di auto. Li usiamo solo per rispondere e correggere, e li cancelliamo entro 12 mesi.</p>
+  <h2>Collegamenti a internet</h2><p>L'app scarica i prezzi da GitHub, che come ogni sito riceve il tuo indirizzo IP. La scheda Sito apre prezzicarburante.com, che ha la sua informativa.</p>
+  <h2>I tuoi diritti</h2><p>Il profilo dell'auto si cancella disinstallando l'app. Per vedere o cancellare una segnalazione scrivi a papurellofabio@gmail.com, titolare del trattamento: Fabio Papurello.</p>
+  <button data-vai="auto">Indietro</button>`);
+}
+
+/* ---- comandi */
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset, p = P.alim ? P : (bozza ||= {});
+  if (d.vai) mostra(d.vai);
+  else if (d.perm) N.permesso(d.perm);
+  else if (d.nav) { const [a, o, ...n] = d.nav.split(","); N.naviga(+a, +o, n.join(",")) }
+  else if (d.segn) { testoSegn = "Riguarda: " + d.segn + "\n\n"; catSegn = d.segn.startsWith("col") ? "Colonnina sbagliata o guasta" : "Prezzo o distributore sbagliato"; mostra("segnala") }
+  else if (d.ord) { ricarica ? filtro = d.ord : ordine = d.ord; vicino() }
+  else if (d.ric) { ricarica = d.ric == "1"; dati = null; vicino() }
+  else if (d.alim) { p.alim = d.alim; p.kmLitro = CONSUMI[d.alim]; p.litri = LITRI[d.alim] || 40; p.prezzoSotto = 0; dati = null; if (P.alim) salva(); const y = scrollY; profilo(!P.alim); scrollTo(0, y) }
+  else if (d.presa) { let l = (p.prese || "Tipo 2,CCS2").split(",").filter(Boolean); l = l.includes(d.presa) ? l.filter(x => x != d.presa) : [...l, d.presa]; if (l.length) p.prese = l.join(","); dati = null; if (P.alim) salva(); const y = scrollY; profilo(!P.alim); scrollTo(0, y) }
+  else if (d.az == "fatto") { P = bozza; bozza = null; salva(); mostra("guida") }
+  else if (d.az == "esempio") N.esempio(brucia(P) ? "Questo è un esempio. Tra 8 chilometri, uscita Ivrea. Dopo circa 2 chilometri trovi un distributore più conveniente. Risparmi circa 3 euro." : "Questo è un esempio. Tra 8 chilometri, uscita Ivrea, c'è una ricarica rapida adatta alla tua auto.");
+  else if (d.az == "manda") { const m = messaggio(), x = document.getElementById("esito"); if (m.testo.length < 5) { x.textContent = "Scrivi due parole su cosa è successo."; return } x.textContent = "Invio…"; N.segnala(JSON.stringify(m)) }
+  else if (d.az == "email") { const m = messaggio(); N.email(`${m.categoria}\n\n${m.testo}\n\n${m.info}`) }
+  else if (d.az) { N[d.az](); setTimeout(aggiorna, 700) }
+});
+document.addEventListener("change", e => {
+  const d = e.target.dataset, p = P.alim ? P : (bozza ||= {});
+  if (d.si) { P[d.si] = e.target.checked; salva(); aggiorna(); return }
+  if (d.num) { const n = parseFloat(e.target.value.replace(",", ".")); p[d.num] = n > 0 && n < 1000 ? n : 0; if (!p[d.num]) delete p[d.num] }
+  else if (d.sel) p[d.sel] = d.sel == "dispositivo" ? e.target.value : +e.target.value;
+  else return;
+  dati = null; if (P.alim) salva();
+});
+setInterval(() => { if (vista == "guida" && S.attivo) aggiorna() }, 4000);
+window.pronta = true; mostra("guida");
+</script>
+</html>
