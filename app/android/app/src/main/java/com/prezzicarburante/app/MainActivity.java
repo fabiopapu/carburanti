@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
             try {
                 SharedPreferences sp = Dati.pref(this);
                 JSONObject o = new JSONObject().put("tipo", "stato").put("attivo", GuidaService.attivo).put("stato", GuidaService.stato).put("ultimo", GuidaService.ultimo)
-                        .put("pro", Pagamenti.attivo(this)).put("prova", BuildConfig.PROVA).put("prezzo", pagamenti.prezzo).put("messaggio", pagamenti.messaggio)
+                        .put("pro", Pagamenti.attivo(this)).put("titolare", Pagamenti.titolare(this)).put("prezzo", pagamenti.prezzo).put("messaggio", pagamenti.messaggio)
                         .put("dataPrezzi", Dati.dataPrezzi(this)).put("versione", BuildConfig.VERSION_NAME).put("android", Build.VERSION.RELEASE).put("telefono", Build.MANUFACTURER + " " + Build.MODEL)
                         .put("profilo", Dati.profilo(this)).put("rimandato", sp.getBoolean("rimandato", false))
                         .put("spese", new JSONArray(sp.getString("spese", "[]"))).put("avvisi", new JSONObject(sp.getString("avvisi", "{}")))
@@ -236,6 +236,18 @@ public class MainActivity extends Activity {
                 if (!Pagamenti.attivo(this) || !m.optString("mese").matches("\\d{4}-\\d{2}")) break;
                 sp.putString("mese", m.optString("mese")).apply();
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, "Nota spese " + m.optString("mese") + ".pdf"), PDF);
+                break;
+            case "codice":
+                String cod = Pagamenti.pulisci(m.optString("codice"));
+                boolean ok = Pagamenti.giusto(cod);
+                if (ok) sp.putString("codice", cod).apply();
+                Toast.makeText(this, ok ? "Sbloccato." : "Codice non valido.", Toast.LENGTH_LONG).show();
+                stato();
+                break;
+            case "blocca":
+                sp.remove("codice").apply();
+                stopService(new Intent(this, GuidaService.class));
+                dopo();
                 break;
             case "abbona": pagamenti.abbona(); break;
             case "ripristina": pagamenti.controlla(); break;

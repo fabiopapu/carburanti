@@ -14,8 +14,12 @@ import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryPurchasesParams;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Abbonamento annuale con il pagamento di Google Play.
@@ -32,14 +36,36 @@ final class Pagamenti {
     private ProductDetails dettagli;
     volatile String prezzo = "", messaggio = "";
 
+    /** Impronta del codice personale del titolare: il codice vero non è scritto da nessuna parte nell'app. */
+    private static final String IMPRONTA = "39c0a2ea3c98e0ba9287bcb1f1c5c88fd0a82706fbf1f9641801f573cc3392e2";
+
+    static String pulisci(String codice) {
+        return codice.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+    }
+
+    static boolean titolare(Context c) {
+        return giusto(Dati.pref(c).getString("codice", ""));
+    }
+
+    static boolean giusto(String codice) {
+        if (codice.length() != 16) return false;
+        try {
+            StringBuilder b = new StringBuilder();
+            for (byte x : MessageDigest.getInstance("SHA-256").digest(codice.getBytes(StandardCharsets.UTF_8))) b.append(String.format(Locale.ROOT, "%02x", x));
+            return b.toString().equals(IMPRONTA);
+        } catch (NoSuchAlgorithmException e) {
+            return false;
+        }
+    }
+
     static boolean attivo(Context c) {
-        return BuildConfig.PROVA || System.currentTimeMillis() - Dati.pref(c).getLong("abbonato", 0) < TOLLERANZA;
+        return BuildConfig.PROVA || titolare(c) || System.currentTimeMillis() - Dati.pref(c).getLong("abbonato", 0) < TOLLERANZA;
     }
 
     Pagamenti(Activity a, Runnable cambiato) {
         this.a = a;
         this.cambiato = cambiato;
-        if (BuildConfig.PROVA) return;
+        if (!BuildConfig.FLAVOR.equals("play")) return; // il pagamento esiste solo nella versione di Google Play
         client = BillingClient.newBuilder(a).setListener((r, l) -> {
             if (r.getResponseCode() == BillingClient.BillingResponseCode.OK && l != null) esamina(l, false);
             else if (r.getResponseCode() != BillingClient.BillingResponseCode.USER_CANCELED) messaggio = "Pagamento non riuscito. Non ti è stato addebitato nulla.";
@@ -104,7 +130,7 @@ final class Pagamenti {
 
     void abbona() {
         if (dettagli == null || dettagli.getSubscriptionOfferDetails() == null || dettagli.getSubscriptionOfferDetails().isEmpty()) {
-            messaggio = "L'abbonamento non è disponibile in questo momento. Riprova più tardi.";
+            messaggio = BuildConfig.FLAVOR.equals("play") ? "L'abbonamento non è disponibile in questo momento. Riprova più tardi." : "In questa versione di prova il pagamento non è attivo: ci sarà in quella di Google Play.";
             cambiato.run();
             return;
         }

@@ -14,14 +14,15 @@ android {
         versionName "1.${vc}"
     }
 
-    // prova = APK da installare a mano, con tutto sbloccato.  play = versione per il Play Store, con l'abbonamento vero.
+    // prova = APK da installare a mano, senza pagamento.  play = versione per il Play Store, con l'abbonamento vero.
     flavorDimensions 'uso'
     productFlavors {
         prova {
             dimension 'uso'
             applicationIdSuffix '.prova'
             versionNameSuffix ' prova'
-            buildConfigField 'boolean', 'PROVA', 'true'
+            // 'aperta' serve solo alle prove automatiche: gli APK pubblicati restano bloccati
+            buildConfigField 'boolean', 'PROVA', project.hasProperty('aperta') ? 'true' : 'false'
         }
         play {
             dimension 'uso'
