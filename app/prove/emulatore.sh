@@ -21,7 +21,7 @@ tocca 3 93; sleep 20; foto 3-vicino; tocca 5 93; sleep 25; foto 4-sito; tocca 7 
 kill $G
 adb shell input keyevent HOME
 echo "== in viaggio, app in sottofondo"
-n=0; while read -r p; do adb emu geo fix $p > /dev/null; sleep 1.9; n=$((n+1)); [ $((n%15)) = 0 ] && { echo "-- punto $n"; adb shell dumpsys notification --noredact | grep -A60 "pkg=$A" | grep -E "android.(title|text)=" | sort -u; }; done < app/prove/a5_ivrea.txt
+n=0; while read -r p <&3; do adb emu geo fix $p > /dev/null; sleep 1.9; n=$((n+1)); [ $((n%15)) = 0 ] && { echo "-- punto $n"; adb shell dumpsys notification --noredact | grep -A60 "pkg=$A" | grep -E "android.(title|text)=" | sort -u; }; done 3< app/prove/a5_ivrea.txt
 adb shell cmd statusbar expand-notifications; sleep 3; foto 6-notifiche; adb shell cmd statusbar collapse
 echo "== lavoro giornaliero"; adb shell cmd jobscheduler run -f $A 1; sleep 12; adb shell dumpsys notification --noredact | grep -E "android.title=.*soglia" | sort -u
 echo "== errori"; adb logcat -d | grep -E "FATAL|AndroidRuntime|chromium.*(CONSOLE|Uncaught)" | tail -40

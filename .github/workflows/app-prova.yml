@@ -5,7 +5,7 @@ on:
     branches: [app-android]
     paths: ['app/android/**', 'app/prove/**', '.github/workflows/app-prova.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   prova:
     runs-on: ubuntu-latest
@@ -30,3 +30,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: foto, path: foto }
+      - if: always()
+        run: |
+          cd foto && git init -q && git add . && git -c user.name=prova -c user.email=prova@localhost commit -qm foto
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/app-foto
