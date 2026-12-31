@@ -4,6 +4,7 @@ A=com.prezzicarburante.app.prova; O=foto; mkdir -p $O
 foto(){ adb exec-out screencap -p > $O/$1.png; }
 adb install -r OsservaCarburanti.apk
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1
 adb shell am start -W -n $A/com.prezzicarburante.app.MainActivity; sleep 25; foto 1-benvenuto
 adb shell am force-stop $A
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS BLUETOOTH_CONNECT; do adb shell pm grant $A android.permission.$p || true; done
@@ -24,4 +25,10 @@ echo "== in viaggio, app in sottofondo"
 n=0; while read -r p <&3; do adb emu geo fix $p > /dev/null; sleep 1.9; n=$((n+1)); [ $((n%15)) = 0 ] && { echo "-- punto $n"; adb shell dumpsys notification --noredact | grep -A60 "pkg=$A" | grep -E "android.(title|text)=" | sort -u; }; done 3< app/prove/a5_ivrea.txt
 adb shell cmd statusbar expand-notifications; sleep 3; foto 7-notifiche; adb shell cmd statusbar collapse
 echo "== lavoro giornaliero"; adb shell cmd jobscheduler run -f $A 1; sleep 12; adb shell dumpsys notification --noredact | grep -E "android.title=.*soglia" | sort -u
+echo "== elettrica"; adb shell am force-stop $A; adb shell cmd notification cancel-all 2>/dev/null
+sed 's/gasolio&quot;,&quot;litri/elettrica\&quot;,\&quot;litri/' osserva.xml > e.xml; grep -o 'alim[^,]*' e.xml; adb push e.xml /data/local/tmp/ >/dev/null; adb shell "run-as $A sh -c 'cat /data/local/tmp/e.xml > shared_prefs/osserva.xml'"
+adb shell am start -W -n $A/com.prezzicarburante.app.MainActivity --ez avvia true >/dev/null
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb emu geo fix $(sed -n "$((60+i))p" app/prove/a5_ivrea.txt) >/dev/null; sleep 2; done
+adb shell dumpsys notification --noredact | grep -A60 "pkg=$A" | grep -E "android.(title|text)=" | sort -u; foto 8-elettrica
+scorri; scorri; sleep 8; foto 9-colonnine
 echo "== errori"; adb logcat -d | grep -E "FATAL|AndroidRuntime|chromium.*(CONSOLE|Uncaught)" | tail -40

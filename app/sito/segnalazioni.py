@@ -1,24 +1,23 @@
 """Segnalazioni degli utenti per prezzicarburante.com.
 
-Installazione (vicino al file principale Flask del sito):
-
-    from segnalazioni import bp as segnalazioni
-    app.register_blueprint(segnalazioni)
-
-Poi imposta la variabile d'ambiente SEGNALAZIONI_CHIAVE con una password lunga e riavvia il sito.
+Si installa con installa.sh, che fa una copia di sicurezza e torna indietro da solo se qualcosa non va.
   /segnala        pagina per chi visita il sito
   /api/feedback   riceve i messaggi dell'app e del sito
   /segnalazioni   elenco per te (utente qualsiasi, password = la chiave)
+  /aggiunte.js    riquadro "Scrivimi" e listini delle colonnine nella pagina principale
+  /privacy-app    informativa dell'app, da indicare a Google Play
 """
 import hmac
 import os
 import sqlite3
 import time
 
-from flask import Blueprint, Response, jsonify, redirect, render_template_string, request
+from flask import Blueprint, Response, jsonify, redirect, render_template_string, request, send_file
 
 bp = Blueprint("segnalazioni", __name__)
-DB = os.environ.get("SEGNALAZIONI_DB") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "segnalazioni.db")
+QUI = os.path.dirname(os.path.abspath(__file__))
+DB = os.environ.get("SEGNALAZIONI_DB") or os.path.join(QUI, "segnalazioni.db")
+CHIAVE = os.environ.get("SEGNALAZIONI_FILE_CHIAVE") or os.path.join(QUI, ".segnalazioni_chiave")
 CATEGORIE = ["Qualcosa non funziona", "Prezzo o distributore sbagliato", "Colonnina sbagliata o guasta", "Avviso a voce sbagliato", "Ho un'idea"]
 MASSIMO_ORA = 200  # in tutto, contro i messaggi a raffica
 
@@ -58,7 +57,11 @@ def ricevi():
 
 
 def autorizzato():
-    k = os.environ.get("SEGNALAZIONI_CHIAVE", "")
+    try:
+        with open(CHIAVE, encoding="utf-8") as f:
+            k = f.read().strip()
+    except OSError:
+        return False
     a = request.authorization
     return len(k) >= 12 and a is not None and hmac.compare_digest((a.password or "").encode(), k.encode())
 
@@ -86,6 +89,18 @@ def pagina():
     return render_template_string(PAGINA, categorie=CATEGORIE)
 
 
+@bp.get("/aggiunte.js")
+def aggiunte():
+    r = send_file(os.path.join(QUI, "aggiunte.js"), mimetype="text/javascript")
+    r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
+@bp.get("/privacy-app")
+def privacy_app():
+    return render_template_string(PRIVACY)
+
+
 STILE = """<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 :root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;max-width:640px;margin:auto;padding:24px 18px}
 label{display:block;margin:16px 0;font-weight:600}select,input,textarea{display:block;width:100%;box-sizing:border-box;font:inherit;font-weight:400;padding:10px;margin-top:6px}
@@ -106,3 +121,13 @@ ELENCO = "<!doctype html><html lang=it><title>Segnalazioni</title>" + STILE + ""
 {% for r in righe %}<article class="{{ 'fatta' if r.fatta }}"><b>{{ r.categoria }}</b> <small>{{ r.data }}</small><p>{{ r.testo }}</p>
 <small>{{ r.info }}{% if r.email %}, <a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %}</small>
 <form method="post"><input type="hidden" name="id" value="{{ r.id }}"><button>{{ 'Riapri' if r.fatta else 'Fatta' }}</button></form></article>{% else %}<p>Ancora nessuna.</p>{% endfor %}"""
+
+
+PRIVACY = "<!doctype html><html lang=it><title>Privacy dell'app Osserva Carburanti</title>" + STILE + """<h1>Privacy dell'app Osserva Carburanti</h1>
+<h2>Posizione</h2><p>Serve a trovare distributori, uscite e colonnine vicino a te. Se scegli «Consenti sempre» viene usata anche ad app chiusa, solo mentre la guida a voce è accesa. La guida a voce fa i calcoli sul telefono: la posizione non viene inviata a noi e il percorso non viene salvato.</p>
+<h2>Bluetooth</h2><p>Serve solo a riconoscere quando il telefono si collega all'auto. L'elenco dei dispositivi non esce dal telefono.</p>
+<h2>Pagamenti</h2><p>L'abbonamento annuale si paga con Google Play. Noi non vediamo carte o conti, solo se l'abbonamento è attivo. Si disdice da Google Play.</p>
+<h2>Profilo dell'auto, avvisi e nota spese</h2><p>Restano sul telefono e si cancellano disinstallando l'app.</p>
+<h2>Segnalazioni</h2><p>Se ci scrivi riceviamo il testo, l'email se la inserisci, la versione dell'app, il modello del telefono e il tipo di auto. Usiamo questi dati solo per rispondere e correggere, e li cancelliamo entro 12 mesi.</p>
+<h2>Pubblicità e statistiche</h2><p>Nell'app non ci sono pubblicità né Google Analytics. L'app mostra le pagine del sito: come per ogni sito, il server riceve l'indirizzo IP.</p>
+<h2>I tuoi diritti</h2><p>Puoi chiedere di vedere, correggere o cancellare i tuoi dati con il contatto nella pagina <a href="/chi-siamo">Chi siamo</a>. Per il sito vale la <a href="/privacy">sua informativa</a>.</p>"""

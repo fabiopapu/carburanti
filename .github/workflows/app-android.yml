@@ -21,7 +21,7 @@ jobs:
         with: { gradle-version: '8.14.3' }
       - name: Compila (APK di prova + controllo della versione Play)
         working-directory: app/android
-        run: gradle assembleProvaDebug compilePlayReleaseJavaWithJavac lintProvaDebug --no-daemon -PversionCode=$((GITHUB_RUN_NUMBER))
+        run: gradle assembleProvaDebug bundlePlayRelease lintProvaDebug --no-daemon -PversionCode=$((GITHUB_RUN_NUMBER))
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -31,5 +31,6 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cp app/android/app/build/outputs/apk/prova/debug/app-prova-debug.apk OsservaCarburanti.apk
+          cp app/android/app/build/outputs/bundle/playRelease/app-play-release.aab OsservaCarburanti-non-firmata.aab
           gh release delete app-prova --cleanup-tag --yes || true
-          gh release create app-prova OsservaCarburanti.apk --prerelease --target "$GITHUB_SHA" --title "App Android di prova" --notes "versionCode: ${GITHUB_RUN_NUMBER}"
+          gh release create app-prova OsservaCarburanti.apk OsservaCarburanti-non-firmata.aab --prerelease --target "$GITHUB_SHA" --title "App Android di prova" --notes "versionCode: ${GITHUB_RUN_NUMBER}"
