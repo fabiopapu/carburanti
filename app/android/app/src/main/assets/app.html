@@ -22,10 +22,10 @@ label.campo{display:block;margin:16px 0;font-weight:600}label.campo>*{margin-top
 .scelte button[aria-pressed=true],.fila button[aria-pressed=true]{background:var(--blu);color:var(--sublu)}
 .fila{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.fila button{min-height:44px;padding:8px 14px;font-weight:500}
 .si{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--linea)}
-.si input{width:26px;height:26px;flex:none;accent-color:var(--blu)}.si small{display:block}
+.si button{flex:none}.si input{width:26px;height:26px;flex:none;accent-color:var(--blu)}.si small{display:block}
 .stato{background:var(--piano);border-radius:16px;padding:18px;margin:16px 0}.stato b{font-size:20px;display:block;line-height:1.3}
 .riga{padding:16px 0;border-bottom:1px solid var(--linea);display:grid;grid-template-columns:1fr auto;gap:2px 14px}
-.riga b{font-size:18px}.riga .pz{font-size:22px;font-weight:700;text-align:right;white-space:nowrap}.riga .az{grid-column:1/-1;display:flex;gap:18px}
+.riga b{font-size:18px}.riga>.bene{white-space:nowrap}.riga .pz{font-size:22px;font-weight:700;text-align:right;white-space:nowrap}.riga .az{grid-column:1/-1;display:flex;gap:18px}
 .bene{color:var(--verde);font-weight:600}.male{color:var(--rosso)}
 [hidden]{display:none!important}:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
 </style>
@@ -111,8 +111,8 @@ function lista() {
     h += `<p class="piccolo" style="margin-top:20px">Dati © collaboratori di OpenStreetMap: qualche colonnina può mancare o essere cambiata. Non so se in questo momento è libera o guasta.</p>`;
   } else {
     l.sort((a, b) => ordine == "km" ? a.km - b.km : (a.dubbio - b.dubbio) || (ordine == "prezzo" ? a.prezzo - b.prezzo : b.netto - a.netto));
-    h = (dati.tipico ? `<p class="soft">Prezzo tipico qui per ${NOMEC(P)}: ${eur(dati.tipico, 3)}</p>` : "") + (l.slice(0, 40).map(c => `<div class="riga"><b>${esc(c.nome)}</b><span class="pz">${eur(c.prezzo, 3)}</span>
-      <span class="soft">${esc(c.dove)}, circa ${km(c.km)}${c.servito ? ", servito" : ""}</span><span class="${c.netto >= .5 && !c.dubbio ? "bene" : "soft"}" style="text-align:right">${c.dubbio ? "Prezzo da verificare" : c.netto >= .5 ? "−" + eur(c.netto) : ""}</span>${azioni(c, "distributore")}</div>`).join("") || `<p>Nessun distributore entro ${P.raggio || 8} km.</p>`)
+    h = (dati.tipico ? `<p class="soft">Prezzo tipico qui (${NOMEC(P)}): ${eur(dati.tipico, 3)}</p>` : "") + (l.slice(0, 40).map(c => `<div class="riga"><b>${esc(c.nome)}</b><span class="pz">${eur(c.prezzo, 3)}</span>
+      <span class="soft">${esc(c.dove)}, circa ${km(c.km)}${c.servito ? ", servito" : ""}</span><span class="${c.netto >= .5 && !c.dubbio ? "bene" : "soft"}" style="text-align:right">${c.dubbio ? "Prezzo da verificare" : c.netto >= .5 ? "Risparmi " + eur(c.netto) : ""}</span>${azioni(c, "distributore")}</div>`).join("") || `<p>Nessun distributore entro ${P.raggio || 8} km.</p>`)
       + `<p class="piccolo" style="margin-top:20px">Il risparmio è su ${P.litri || 40} ${P.alim == "metano" ? "kg" : "litri"} rispetto al prezzo tipico della zona, tolto il carburante per arrivarci.</p>`;
   }
   document.getElementById("lista").innerHTML = h;
@@ -138,7 +138,7 @@ function profilo(primo) {
   ${brucia(p) ? `<label class="campo">Parla se risparmio almeno<select data-sel="soglia">${[1,2,3,5].map(x => `<option value="${x}" ${(p.soglia || 2) == x ? "selected" : ""}>${x} euro</option>`).join("")}</select></label>` : ""}
   <label class="campo">Cerca entro<select data-sel="raggio">${[3,5,8,15,25].map(x => `<option value="${x}" ${(p.raggio || 8) == x ? "selected" : ""}>${x} km</option>`).join("")}</select></label>
   ${S.bluetooth && disp.length ? `<label class="campo">Bluetooth dell'auto<small>Se non parte da sola, scegli qui la tua auto.</small><select data-sel="dispositivo"><option value="">Riconoscila da sola</option>${disp.map(d => `<option value="${esc(d.id)}" ${p.dispositivo == d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}</select></label>` : ""}
-  ${brucia(p) ? `<label class="campo">Avvisami quando ${NOMEC(p)} scende a<small>Prezzo al ${p.alim == "metano" ? "chilo" : "litro"}, per esempio 1,75. Guardo una o due volte al giorno nella zona dell'ultima ricerca. Vuoto: nessun avviso.</small><input inputmode="decimal" data-num="prezzoSotto" value="${p.prezzoSotto ? String(p.prezzoSotto).replace(".", ",") : ""}"></label>` : ""}
+  ${brucia(p) ? `<label class="campo">Prezzo che aspetti per ${NOMEC(p)}<small>Ti avviso quando scende a questo prezzo al ${p.alim == "metano" ? "chilo" : "litro"}, per esempio 1,75. Guardo una o due volte al giorno nella zona dell'ultima ricerca. Vuoto: nessun avviso.</small><input inputmode="decimal" data-num="prezzoSotto" value="${p.prezzoSotto ? String(p.prezzoSotto).replace(".", ",") : ""}"></label>` : ""}
   <h2>Altro</h2><button class="link" data-vai="segnala">Segnala un problema o un'idea</button><br><button class="link" data-vai="privacy">Privacy</button>
   <p class="piccolo">Versione ${esc(S.versione)}. Prezzi: MIMIT. Strade e colonnine: © collaboratori di OpenStreetMap, licenza ODbL.</p>`}`);
 }

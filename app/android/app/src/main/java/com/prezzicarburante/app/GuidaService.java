@@ -113,9 +113,17 @@ public class GuidaService extends Service implements LocationListener {
         if (guida == null) return;
         boolean gps = LocationManager.GPS_PROVIDER.equals(l.getProvider());
         if (!gps && ultima != null) return; // la rete serve solo finché il GPS non è pronto
-        if (gps) ultima = l;
         long ora = SystemClock.elapsedRealtime();
         double v = l.hasSpeed() ? l.getSpeed() : 0;
+        double rotta = l.hasBearing() && v > 2 ? l.getBearing() : -1;
+        if (gps && ultima != null && (v < 0.5 || rotta < 0)) { // alcuni telefoni non danno velocità o direzione: si ricavano dallo spostamento
+            double dt = (l.getElapsedRealtimeNanos() - ultima.getElapsedRealtimeNanos()) / 1e9, d = ultima.distanceTo(l);
+            if (dt > 0.5 && dt < 15 && d > 15 && d / dt < 70) {
+                v = d / dt;
+                rotta = (ultima.bearingTo(l) + 360) % 360;
+            }
+        }
+        if (gps) ultima = l;
         if (primaFissa == null || v > 3 || l.distanceTo(primaFissa) > 200) {
             primaFissa = l;
             fermoDal = ora;
@@ -124,7 +132,7 @@ public class GuidaService extends Service implements LocationListener {
             return;
         }
         boolean prima = guida.inAutostrada;
-        guida.posizione(ora, l.getLatitude(), l.getLongitude(), v, l.hasBearing() && v > 2 ? l.getBearing() : -1, l.hasAccuracy() ? l.getAccuracy() : 50);
+        guida.posizione(ora, l.getLatitude(), l.getLongitude(), v, rotta, l.hasAccuracy() ? l.getAccuracy() : 50);
         if (guida.inAutostrada != prima || stato.startsWith("Guida attiva"))
             mostra(guida.inAutostrada ? "In autostrada " + guida.sigla + ": controllo le uscite." : "Controllo i prezzi intorno a te.");
     }
