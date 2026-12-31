@@ -15,4 +15,10 @@ jobs:
           curl -sSL --compressed https://prezzicarburante.com/ -o i.html; curl -sSL --compressed https://prezzicarburante.com/privacy -o p.html
           curl -s -o /dev/null -w 'feedback %{http_code}\n' https://prezzicarburante.com/api/feedback
           wc -c i.html p.html
-          echo INIZIO; tar cz i.html p.html | base64 -w 150; echo FINE
+          for a in prezzi impianti colonnine notizie rischio "dato-del-giorno?carburante=benzina"; do n=${a%%\?*}; curl -sSL --compressed -w "$a %{http_code} %{size_download} %{content_type}\n" "https://prezzicarburante.com/api/$a" -o $n.json; done
+          python3 - <<'P'
+          import json,collections
+          for n in ("prezzi","impianti","colonnine","notizie","rischio","dato-del-giorno"):
+              d=json.load(open(n+".json")); print("FORMATO",n,json.dumps({k:(v if not isinstance(v,(list,dict)) else (len(v),(v[:3] if isinstance(v,list) else dict(list(v.items())[:2])))) for k,v in d.items()} if isinstance(d,dict) else (len(d),d[:3]),ensure_ascii=False)[:1800])
+          c=json.load(open("colonnine.json"))["colonnine"]; print("FORMATO chiavi",collections.Counter(k for x in c for k in x), "kw",sum(1 for x in c if x.get("kw")))
+          P
