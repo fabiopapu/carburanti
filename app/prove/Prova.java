@@ -3,6 +3,7 @@ import java.io.*; import java.nio.file.*; import java.util.*;
 /** Prova fuori dal telefono: percorre tutte le autostrade italiane con i prezzi del giorno. */
 public class Prova {
   static List<Consigli.Stazione> leggi(String f) throws Exception { List<Consigli.Stazione> o=new ArrayList<>(); for(String r:Files.readAllLines(Paths.get(f))){String[] a=r.split("\t",-1);Consigli.Stazione s=new Consigli.Stazione();s.la=Double.parseDouble(a[0]);s.lo=Double.parseDouble(a[1]);s.prezzo=Double.parseDouble(a[2]);s.servito=a[3].equals("1");s.nome=a[4];s.comune=a[5];o.add(s);}return o;}
+  static List<Colonnine.Punto> colonnine(String f) throws Exception { List<Colonnine.Punto> o=new ArrayList<>(); for(String r:Files.readAllLines(Paths.get(f))){String[] a=r.split("\t",-1);Colonnine.Punto p=new Colonnine.Punto();p.la=Double.parseDouble(a[0]);p.lo=Double.parseDouble(a[1]);p.kw=Integer.parseInt(a[2]);p.gestore=a[3];for(String z:a[4].split(","))if(!z.isEmpty())p.prese.add(z);o.add(p);}return o;}
   public static void main(String[] x) throws Exception {
     long t0=System.nanoTime(); Autostrade r=new Autostrade(new BufferedReader(new InputStreamReader(new FileInputStream(x[0]),"UTF-8")));
     double km=0; for(Autostrade.Catena c:r.catene) km+=c.prog[c.prog.length-1]/1000; System.out.printf("carico %d ms, %d catene, %.0f km di carreggiate%n",(System.nanoTime()-t0)/1000000,r.catene.size(),km);
@@ -12,7 +13,7 @@ public class Prova {
       for(Autostrade.Catena c:r.catene) for(double m=0;m<c.prog[c.prog.length-1];m+=10000){Autostrade.Posto p=new Autostrade.Posto();p.c=c;p.metri=m;Consigli.Consiglio q=k.migliore(p,auto,40,15);tot++;v.add(q==null?0:Math.max(0,q.risparmio));}
       Collections.sort(v); System.out.printf("  risparmio migliore entro 25 km, 40 litri: 10%%=%.1f 25%%=%.1f meta'=%.1f 75%%=%.1f 90%%=%.1f max=%.1f; >=2 euro nel %.0f%% dei punti, >=4 nel %.0f%%%n",v.get(tot/10),v.get(tot/4),v.get(tot/2),v.get(tot*3/4),v.get(tot*9/10),v.get(tot-1),100.0*v.stream().filter(a->a>=2).count()/tot,100.0*v.stream().filter(a->a>=4).count()/tot);
     }
-    Colonnine col=new Colonnine(new BufferedReader(new InputStreamReader(new FileInputStream(x[2]),"UTF-8")));
+    Colonnine col=new Colonnine(colonnine(x[2]));
     Consigli k=new Consigli(r,leggi(x[1]+"/gasolio.tsv")), kb=new Consigli(r,leggi(x[1]+"/benzina.tsv"));
     Guida.Voce v=(t,d,la,lo,n)->{conta++;System.out.println("   ["+ora/60000+" min] "+t+"\n        "+d);};
     // autostrade

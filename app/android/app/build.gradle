@@ -43,10 +43,21 @@ android {
         debug { signingConfig signingConfigs.prova }
         release { minifyEnabled false }
     }
+    sourceSets { main { assets.srcDir(layout.buildDirectory.dir('aggiunte').get().asFile) } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
 
-dependencies { implementation 'com.android.billingclient:billing:8.3.0' }
+dependencies {
+    implementation 'com.android.billingclient:billing:8.3.0'
+    implementation 'androidx.webkit:webkit:1.14.0'
+}
+
+// Le aggiunte in comune con il sito stanno in un file solo.
+def copiaAggiunte = tasks.register('copiaAggiunte', Copy) {
+    from new File(rootDir.parentFile, 'sito/aggiunte.js')
+    into layout.buildDirectory.dir('aggiunte')
+}
+tasks.matching { it.name != 'copiaAggiunte' && (it.name.contains('Assets') || it.name.toLowerCase().contains('lint')) }.configureEach { dependsOn copiaAggiunte }

@@ -1,9 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="App" parent="android:Theme.DeviceDefault.Light.NoActionBar">
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
-        <item name="android:statusBarColor">@color/sfondo</item>
-        <item name="android:navigationBarColor">@color/barra</item>
-        <item name="android:windowBackground">@color/sfondo</item>
+        <item name="android:statusBarColor">@color/blu</item>
+        <item name="android:navigationBarColor">@color/cemento</item>
+        <item name="android:windowBackground">@color/blu</item>
     </style>
 </resources>

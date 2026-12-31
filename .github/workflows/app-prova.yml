@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [app-android]
-    paths: ['app/android/**', 'app/prove/**', '.github/workflows/app-prova.yml']
+    paths: ['app/android/**', 'app/sito/aggiunte.js', 'app/prove/**', '.github/workflows/app-prova.yml']
 permissions:
   contents: write
 jobs:

@@ -19,7 +19,7 @@ final class Guida {
     static final class Scelte {
         String carburante = "";          // "il gasolio", "la benzina"...; vuoto = solo elettrica
         boolean elettrica;
-        String prese = "Tipo 2,CCS2";
+        String prese = "Type 2,CCS2";
         int kwMin = 0;
         double prezzoAuto, litri = 40, kmLitro = 15, soglia = 2, raggio = 8000;
         boolean allaPartenza = true, strade = true, autostrada = true;

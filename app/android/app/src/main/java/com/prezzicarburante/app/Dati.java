@@ -3,6 +3,7 @@ package com.prezzicarburante.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.JsonReader;
+import android.util.JsonToken;
 
 import org.json.JSONObject;
 
@@ -20,9 +21,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Prezzi del giorno (MIMIT), autostrade, colonnine e profilo dell'auto. Tutto resta sul telefono. */
+/** Prezzi e colonnine del sito, rete autostradale e profilo dell'auto. Profilo e posizione restano sul telefono. */
 final class Dati {
-    private static final String BASE = "https://raw.githubusercontent.com/fabiopapu/carburanti/main/dati/";
+    private static final String BASE = "https://prezzicarburante.com/api/";
     private static Autostrade rete;
     private static Colonnine colonnine;
     private static Consigli consigli;
@@ -74,7 +75,7 @@ final class Dati {
         String carb = carburante(p);
         s.carburante = articolo(carb);
         s.elettrica = elettrica(p);
-        s.prese = p.optString("prese", "Tipo 2,CCS2");
+        s.prese = p.optString("prese", "Type 2,CCS2");
         s.kwMin = p.optInt("kwMin", 0);
         s.litri = Math.max(1, p.optDouble("litri", 40));
         s.kmLitro = Math.max(1, p.optDouble("kmLitro", 15));
@@ -89,14 +90,15 @@ final class Dati {
 
     // ---- scaricamento
 
-    /** Scarica i prezzi se quelli sul telefono hanno più di 6 ore. Da chiamare fuori dal thread dell'interfaccia. */
+    /** Scarica i prezzi se quelli sul telefono hanno più di 3 ore. Da chiamare fuori dal thread dell'interfaccia. */
     static synchronized boolean aggiorna(Context c) {
         SharedPreferences sp = pref(c);
         File f = new File(c.getFilesDir(), "impianti.json");
-        if (f.isFile() && System.currentTimeMillis() - sp.getLong("scaricato", 0) < 6 * 3600000L) return true;
+        if (f.isFile() && System.currentTimeMillis() - sp.getLong("scaricato", 0) < 3 * 3600000L) return true;
         try {
-            scarica(BASE + "prezzi_autostrade.csv", new File(c.getFilesDir(), "autostrade.csv"), 50);
-            if (scarica(BASE + "impianti.json", f, 1000000)) consigliPer = "";
+            scarica(BASE + "prezzi", new File(c.getFilesDir(), "prezzi.json"), 200);
+            if (scarica(BASE + "impianti", f, 1000000)) consigliPer = "";
+            if (elettrica(profilo(c)) && scarica(BASE + "colonnine", new File(c.getFilesDir(), "colonnine.json"), 100000)) colonnine = null;
             sp.edit().putLong("scaricato", System.currentTimeMillis()).apply();
         } catch (Exception e) {
             // senza rete si usano gli ultimi prezzi scaricati
@@ -143,11 +145,47 @@ final class Dati {
         return rete;
     }
 
+    /** Le stesse colonnine della mappa del sito. */
     static synchronized Colonnine colonnine(Context c) throws IOException {
-        if (colonnine == null) try (BufferedReader r = testo(c.getAssets().open("colonnine.txt"))) {
-            colonnine = new Colonnine(r);
+        File f = new File(c.getFilesDir(), "colonnine.json");
+        if (!f.isFile()) scarica(BASE + "colonnine", f, 100000);
+        if (colonnine != null) return colonnine;
+        List<Colonnine.Punto> l = new ArrayList<>();
+        try (JsonReader j = new JsonReader(testo(new FileInputStream(f)))) {
+            j.beginObject();
+            while (j.hasNext()) {
+                if (!j.nextName().equals("colonnine")) {
+                    j.skipValue();
+                    continue;
+                }
+                j.beginArray();
+                while (j.hasNext()) {
+                    Colonnine.Punto p = new Colonnine.Punto();
+                    j.beginObject();
+                    while (j.hasNext()) {
+                        String k = j.nextName();
+                        if (j.peek() == JsonToken.NULL) j.skipValue();
+                        else if (k.equals("la")) p.la = j.nextDouble();
+                        else if (k.equals("lo")) p.lo = j.nextDouble();
+                        else if (k.equals("kw")) p.kw = (int) Math.round(j.nextDouble());
+                        else if (k.equals("o")) p.gestore = j.nextString().trim();
+                        else if (k.equals("pl")) {
+                            j.beginArray();
+                            while (j.hasNext()) p.prese.add(j.nextString());
+                            j.endArray();
+                        } else j.skipValue();
+                    }
+                    j.endObject();
+                    l.add(p);
+                }
+                j.endArray();
+            }
+            j.endObject();
+        } catch (IllegalStateException | NumberFormatException e) {
+            f.delete();
+            throw new IOException(e);
         }
-        return colonnine;
+        return colonnine = new Colonnine(l);
     }
 
     /** null se i prezzi non sono mai stati scaricati. */
@@ -157,6 +195,8 @@ final class Dati {
         if (consigli != null && consigliPer.equals(carb)) return consigli;
         List<Consigli.Stazione> l = new ArrayList<>();
         try (JsonReader j = new JsonReader(testo(new FileInputStream(f)))) {
+            j.beginObject();
+            while (!j.nextName().equals("impianti")) j.skipValue();
             j.beginArray();
             while (j.hasNext()) {
                 Consigli.Stazione s = new Consigli.Stazione();
@@ -218,32 +258,39 @@ final class Dati {
         return b.toString();
     }
 
-    /** Prezzo medio self in autostrada; se manca, valori del 30/12/2026. */
-    static double prezzoAutostrada(Context c, String carb) {
-        try (BufferedReader r = testo(new FileInputStream(new File(c.getFilesDir(), "autostrade.csv")))) {
+    private static JSONObject json(File f) throws Exception {
+        try (BufferedReader r = testo(new FileInputStream(f))) {
+            StringBuilder b = new StringBuilder();
             String s;
-            double servito = 0;
-            while ((s = r.readLine()) != null) {
-                String[] f = s.split(";");
-                if (f.length < 4 || !f[1].equalsIgnoreCase(carb)) continue;
-                double v = Double.parseDouble(f[3].replace(',', '.'));
-                if (f[2].equalsIgnoreCase("SELF")) return v;
-                servito = v;
-            }
-            if (servito > 0) return servito;
-        } catch (Exception e) {
-            // si usa il valore di riserva
+            while ((s = r.readLine()) != null) b.append(s);
+            return new JSONObject(b.toString());
         }
-        return carb.equals("gasolio") ? 2.160 : carb.equals("gpl") ? 0.933 : carb.equals("metano") ? 2.152 : 1.910;
     }
 
-    /** "30-12-2026", la data scritta dal ministero. */
-    static String dataPrezzi(Context c) {
-        try (BufferedReader r = testo(new FileInputStream(new File(c.getFilesDir(), "autostrade.csv")))) {
-            String s = r.readLine();
-            return s == null ? "" : s.replaceAll("[^0-9-]", "");
+    /** Contenuto di /api/prezzi, lo stesso che mostra il sito. */
+    static JSONObject prezzi(Context c) {
+        try {
+            return json(new File(c.getFilesDir(), "prezzi.json"));
         } catch (Exception e) {
-            return "";
+            return new JSONObject();
         }
+    }
+
+    static JSONObject leggi(Context c, String url) throws Exception {
+        File f = new File(c.getCacheDir(), "r.json");
+        scarica(BASE + url, f, 2);
+        return json(f);
+    }
+
+    /** Prezzo medio in autostrada; se manca, valori del 31/12/2026. */
+    static double prezzoAutostrada(Context c, String carb) {
+        JSONObject a = prezzi(c).optJSONObject("autostrade");
+        double v = a == null ? 0 : a.optDouble(carb, 0);
+        if (v > 0) return v;
+        return carb.equals("gasolio") ? 2.157 : carb.equals("gpl") ? 0.933 : carb.equals("metano") ? 2.152 : 1.910;
+    }
+
+    static String dataPrezzi(Context c) {
+        return prezzi(c).optString("dataAggiornamento", "");
     }
 }

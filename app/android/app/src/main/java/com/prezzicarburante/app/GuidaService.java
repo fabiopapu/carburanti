@@ -92,7 +92,7 @@ public class GuidaService extends Service implements LocationListener {
                     return;
                 }
             }
-            guida = new Guida(Dati.rete(this), k, s.elettrica ? Dati.colonnine(this) : null, s, this::avviso);
+            guida = new Guida(Dati.rete(this), k, s.elettrica ? colonnine(k) : null, s, this::avviso);
         } catch (Exception e) {
             mostra("I dati dei prezzi non si leggono: riprovo tra un minuto.");
             h.postDelayed(this::prepara, 60000);
@@ -106,6 +106,16 @@ public class GuidaService extends Service implements LocationListener {
             } catch (SecurityException | IllegalArgumentException e) {
                 // provider assente o permesso negato
             }
+    }
+
+    /** Se le colonnine non si scaricano, un'auto con due alimentazioni parte lo stesso con i distributori. */
+    private Colonnine colonnine(Consigli k) throws java.io.IOException {
+        try {
+            return Dati.colonnine(this);
+        } catch (java.io.IOException e) {
+            if (k == null) throw e;
+            return null;
+        }
     }
 
     @Override

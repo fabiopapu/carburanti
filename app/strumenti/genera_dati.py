@@ -2,7 +2,6 @@
 """Prepara i dati OpenStreetMap usati dall'app (licenza ODbL, © collaboratori di OpenStreetMap).
 
   autostrade.txt  carreggiate autostradali italiane (nel verso di marcia) con le uscite
-  colonnine.txt   punti di ricarica per auto elettriche
 
 Uso: genera_dati.py cartella_uscita
 """
@@ -168,42 +167,5 @@ def autostrade(out):
     print("catene", sum(r[0] == "A" for r in righe), "uscite", n_usc)
 
 
-def kw(t):
-    m = 0
-    for k, v in t.items():
-        if "output" in k or k in ("charging_station:output", "maxpower"):
-            for x, u in re.findall(r"(\d+(?:[.,]\d+)?)\s*(kw|kva|w)?", v.lower()):
-                x = float(x.replace(",", "."))
-                x = x / 1000 if u == "w" or x > 1000 else x
-                if 1 < x <= 500:
-                    m = max(m, x)
-    return round(m)
-
-
-def colonnine(out):
-    el = overpass('[out:json][timeout:300];area["ISO3166-1"="IT"][admin_level=2]->.i;nwr[amenity=charging_station](area.i);out center tags;')
-    righe = []
-    for e in el:
-        t = e.get("tags", {})
-        la, lo = (e.get("lat"), e.get("lon")) if "lat" in e else (e["center"]["lat"], e["center"]["lon"])
-        if t.get("access") in ("private", "no") or t.get("motorcar") == "no" or (t.get("bicycle") == "yes" and "motorcar" not in t):
-            continue
-        prese = []
-        for chiave, nome in (("type2_combo", "CCS2"), ("chademo", "CHAdeMO"), ("type2", "Tipo 2"), ("type2_cable", "Tipo 2")):
-            v = t.get("socket:" + chiave)
-            if v and v != "no":
-                q = re.match(r"\d+", v)
-                prese.append(nome + (":" + q.group() if q else ""))
-        nome = pulito(t.get("operator") or t.get("network") or t.get("brand") or t.get("name"))
-        via = pulito(" ".join(filter(None, [t.get("addr:street"), t.get("addr:housenumber")])) or t.get("name") or "")
-        citta = pulito(t.get("addr:city"))
-        righe.append("\t".join([f"{la:.5f}", f"{lo:.5f}", nome, str(kw(t)), ",".join(prese), pulito(t.get("capacity")),
-                                pulito(t.get("opening_hours")), {"no": "0", "yes": "1"}.get(t.get("fee"), ""), via, citta]))
-    with open(out + "/colonnine.txt", "w", encoding="utf-8") as fo:
-        fo.write("# (c) collaboratori di OpenStreetMap, ODbL. " + time.strftime("%Y-%m-%d") + "\n" + "\n".join(righe) + "\n")
-    print("colonnine", len(righe), "con potenza", sum(r.split("\t")[3] != "0" for r in righe), "con prese", sum(bool(r.split("\t")[4]) for r in righe))
-
-
 if __name__ == "__main__":
     autostrade(sys.argv[1])
-    colonnine(sys.argv[1])

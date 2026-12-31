@@ -1,3 +1,1 @@
-<resources>
-    <color name="sfondo">#FFFFFF</color><color name="barra">#FFFFFF</color><color name="testo">#5B6470</color><color name="scelto">#0B57D0</color><color name="icona">#0B3D91</color>
-</resources>
+<resources><color name="blu">#0B4EA2</color><color name="cemento">#EEF0EE</color></resources>

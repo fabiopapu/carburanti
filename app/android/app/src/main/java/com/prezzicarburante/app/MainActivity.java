@@ -7,11 +7,9 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.Insets;
-import android.location.Location;
-import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
@@ -19,11 +17,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.GeolocationPermissions;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -31,145 +27,236 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
-/** Quattro schede: guida, vicino a me, sito completo, auto e impostazioni. */
+/** Il sito prezzicarburante.com, con in più le funzioni che solo il telefono può fare. */
 public class MainActivity extends Activity {
-    private static final String HOST = "appassets.androidplatform.net", SITO = "prezzicarburante.com", POSTA = "papurellofabio@gmail.com";
-    private static final String[] SCHEDE = {"guida", "vicino", "sito", "auto"}, NOMI = {"Guida", "Vicino a me", "Sito", "La mia auto"};
+    private static final String HOST = "prezzicarburante.com", SITO = "https://" + HOST;
+    private static final int AVVIA = 1, GEO = 2, SINGOLO = 3, PDF = 4;
 
-    private WebView web, sito;
-    private boolean sitoCaricato, avviaDopo;
-    private final TextView[] tasti = new TextView[4];
-    private LinearLayout barra;
-    private int scheda;
+    private WebView web;
+    private JavaScriptReplyProxy pagina;
+    private boolean avviaDopo, vai;
     private Pagamenti pagamenti;
     private Voce esempio;
     private GeolocationPermissions.Callback geoCb;
     private String geoOrigine;
 
     @Override
+    @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout radice = new LinearLayout(this);
         radice.setOrientation(LinearLayout.VERTICAL);
-        radice.setBackgroundColor(getColor(R.color.barra));
-        FrameLayout f = new FrameLayout(this);
-        web = nuova();
-        sito = nuova();
-        sito.setVisibility(View.GONE);
-        f.addView(web);
-        f.addView(sito);
-        radice.addView(f, new LinearLayout.LayoutParams(-1, 0, 1));
-        barra = new LinearLayout(this);
-        int alto = (int) (56 * getResources().getDisplayMetrics().density);
-        for (int i = 0; i < 4; i++) {
-            TextView t = tasti[i] = new TextView(this);
-            t.setText(NOMI[i]);
-            t.setTextSize(14);
-            t.setGravity(Gravity.CENTER);
-            t.setClickable(true);
-            t.setFocusable(true);
-            final int k = i;
-            t.setOnClickListener(v -> apri(k));
-            barra.addView(t, new LinearLayout.LayoutParams(0, alto, 1));
-        }
-        radice.addView(barra);
+        View sopra = new View(this), sotto = new View(this);
+        sopra.setBackgroundColor(getColor(R.color.blu));
+        sotto.setBackgroundColor(getColor(R.color.cemento));
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.cemento));
+        radice.addView(sopra, new LinearLayout.LayoutParams(-1, 0));
+        radice.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        radice.addView(sotto, new LinearLayout.LayoutParams(-1, 0));
         setContentView(radice);
         radice.setOnApplyWindowInsetsListener((v, w) -> {
+            int l, t, r, g;
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets s = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                v.setPadding(s.left, s.top, s.right, s.bottom);
-                return WindowInsets.CONSUMED;
+                l = s.left;
+                t = s.top;
+                r = s.right;
+                g = s.bottom;
+            } else {
+                l = w.getSystemWindowInsetLeft();
+                t = w.getSystemWindowInsetTop();
+                r = w.getSystemWindowInsetRight();
+                g = w.getSystemWindowInsetBottom();
             }
-            v.setPadding(w.getSystemWindowInsetLeft(), w.getSystemWindowInsetTop(), w.getSystemWindowInsetRight(), w.getSystemWindowInsetBottom());
-            return w.consumeSystemWindowInsets();
+            v.setPadding(l, 0, r, 0);
+            sopra.getLayoutParams().height = t;
+            sotto.getLayoutParams().height = g;
+            sopra.requestLayout();
+            sotto.requestLayout();
+            return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : w.consumeSystemWindowInsets();
         });
 
-        pagamenti = new Pagamenti(this, () -> js("aggiorna()"));
-        web.addJavascriptInterface(new Ponte(), "AppNativa");
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                if (!HOST.equals(r.getUrl().getHost())) return vuota();
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        pagamenti = new Pagamenti(this, this::stato);
+        // il ponte esiste solo per le pagine del nostro sito, non per altri domini
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+            WebViewCompat.addWebMessageListener(web, "AppNativa", Collections.singleton(SITO), (v, m, origine, principale, risposta) -> {
+                if (!principale || m.getData() == null) return;
+                pagina = risposta;
                 try {
-                    return new WebResourceResponse("text/html", "utf-8", getAssets().open("app.html"));
-                } catch (IOException e) {
-                    return vuota();
+                    comando(new JSONObject(m.getData()));
+                } catch (Exception e) {
+                    // messaggio non valido: si ignora
                 }
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                fuori(r.getUrl());
-                return true;
-            }
-        });
-        sito.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                String h = String.valueOf(r.getUrl().getHost());
-                // Google non ammette la pubblicità dei siti dentro le app
-                return h.endsWith("googlesyndication.com") || h.endsWith("doubleclick.net") || h.contains("adservice.google") || h.endsWith("googleadservices.com") ? vuota() : null;
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                String h = String.valueOf(r.getUrl().getHost());
-                if (h.equals(SITO) || h.endsWith("." + SITO) || !r.isForMainFrame()) return false;
-                fuori(r.getUrl());
-                return true;
-            }
-
-            @Override
-            public void onPageFinished(WebView v, String u) {
-                // le donazioni PayPal non sono ammesse nelle app del Play Store
-                v.evaluateJavascript("(function(){var s=document.createElement('style');s.textContent='a[href*=\"paypal\"],form[action*=\"paypal\"],ins.adsbygoogle{display:none!important}';document.head.appendChild(s)})()", null);
-            }
-
-            @Override
-            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (!r.isForMainFrame()) return;
-                sitoCaricato = false;
-                v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><p style='font:18px sans-serif;padding:32px 20px'>Il sito non risponde. Controlla la connessione e tocca di nuovo Sito.</p>", "text/html", "utf-8", null);
-            }
-        });
-        sito.setWebChromeClient(new WebChromeClient() {
+            });
+        else Toast.makeText(this, "Aggiorna «Android System WebView» dal Play Store per usare tutte le funzioni.", Toast.LENGTH_LONG).show();
+        web.setWebViewClient(new Cliente());
+        web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback c) {
-                if (!SITO.equals(Uri.parse(o).getHost()) && !("www." + SITO).equals(Uri.parse(o).getHost())) c.invoke(o, false, false);
+                if (!HOST.equals(Uri.parse(o).getHost())) c.invoke(o, false, false);
                 else if (posizione()) c.invoke(o, true, false);
                 else {
                     geoCb = c;
                     geoOrigine = o;
-                    chiediPosizione(2);
+                    chiediPosizione(GEO);
                 }
             }
         });
-        web.loadUrl("https://" + HOST + "/app.html");
-        colora();
         PrezziJob.programma(this);
+        arrivo(getIntent());
+        web.loadUrl(SITO + "/");
         new Thread(() -> {
             Dati.aggiorna(getApplicationContext());
-            js("aggiorna()");
+            stato();
         }).start();
-        arrivo(getIntent());
     }
+
+    private class Cliente extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            String h = String.valueOf(r.getUrl().getHost());
+            // niente pubblicità (Google non la ammette dentro le app) e niente statistiche con cookie
+            boolean via = h.endsWith("googlesyndication.com") || h.endsWith("doubleclick.net") || h.contains("adservice.google") || h.endsWith("googleadservices.com")
+                    || h.endsWith("googletagmanager.com") || h.endsWith("google-analytics.com");
+            return via ? new WebResourceResponse("text/javascript", "utf-8", 200, "OK", Collections.singletonMap("Access-Control-Allow-Origin", "*"), new ByteArrayInputStream(new byte[0])) : null;
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            if (HOST.equals(r.getUrl().getHost()) || !r.isForMainFrame()) return false;
+            fuori(r.getUrl());
+            return true;
+        }
+
+        @Override
+        public void onPageFinished(WebView v, String u) {
+            Uri x = Uri.parse(u);
+            if (!HOST.equals(x.getHost())) return;
+            v.evaluateJavascript("document.head.insertAdjacentHTML('beforeend','<style>a[href*=\"paypal\"],ins.adsbygoogle{display:none!important}</style>')", null);
+            if (x.getPath() == null || x.getPath().length() > 1) return; // le funzioni in più stanno nella pagina principale
+            v.evaluateJavascript(asset("aggiunte.js"), null);
+            v.evaluateJavascript(asset("app.js"), null);
+        }
+
+        @Override
+        public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+            if (!r.isForMainFrame()) return;
+            v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='margin:0;background:#eef0ee;font:16px sans-serif;color:#161b20'><div style='background:#0b4ea2;color:#fff;padding:24px 20px;font-size:24px;font-weight:800;text-transform:uppercase'>Osserva Carburanti</div>"
+                    + "<p style='padding:20px'>Non c'è connessione.</p><a href='" + SITO + "/' style='display:block;margin:0 20px;padding:14px;text-align:center;border-radius:8px;background:#0b4ea2;color:#fff;font-weight:700;text-decoration:none'>Riprova</a>", "text/html", "utf-8", null);
+        }
+    }
+
+    private String asset(String nome) {
+        try (InputStream in = getAssets().open(nome)) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] b = new byte[16384];
+            int n;
+            while ((n = in.read(b)) > 0) o.write(b, 0, n);
+            return o.toString("UTF-8");
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    // ---- dialogo con la pagina
+
+    private void stato() {
+        runOnUiThread(() -> {
+            if (pagina == null || isDestroyed()) return;
+            try {
+                SharedPreferences sp = Dati.pref(this);
+                JSONObject o = new JSONObject().put("tipo", "stato").put("attivo", GuidaService.attivo).put("stato", GuidaService.stato).put("ultimo", GuidaService.ultimo)
+                        .put("pro", Pagamenti.attivo(this)).put("prova", BuildConfig.PROVA).put("prezzo", pagamenti.prezzo).put("messaggio", pagamenti.messaggio)
+                        .put("dataPrezzi", Dati.dataPrezzi(this)).put("versione", BuildConfig.VERSION_NAME).put("android", Build.VERSION.RELEASE).put("telefono", Build.MANUFACTURER + " " + Build.MODEL)
+                        .put("profilo", Dati.profilo(this)).put("rimandato", sp.getBoolean("rimandato", false))
+                        .put("spese", new JSONArray(sp.getString("spese", "[]"))).put("avvisi", new JSONObject(sp.getString("avvisi", "{}")))
+                        .put("posizione", posizione()).put("dispositivi", dispositivi()).put("vai", vai)
+                        .put("sempre", Build.VERSION.SDK_INT < 29 || ha(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+                        .put("bluetooth", Build.VERSION.SDK_INT < 31 || ha(Manifest.permission.BLUETOOTH_CONNECT))
+                        .put("notifiche", Build.VERSION.SDK_INT < 33 || ha(Manifest.permission.POST_NOTIFICATIONS));
+                pagina.postMessage(o.toString());
+                vai = false;
+            } catch (Exception e) {
+                // la pagina è cambiata nel frattempo
+            }
+        });
+    }
+
+    private void comando(JSONObject m) throws Exception {
+        SharedPreferences.Editor sp = Dati.pref(this).edit();
+        switch (m.optString("az")) {
+            case "stato": stato(); break;
+            case "salva":
+                sp.putString("profilo", m.getJSONObject("profilo").toString()).apply();
+                stato();
+                break;
+            case "dopo": sp.putBoolean("rimandato", true).apply(); break;
+            case "spese": sp.putString("spese", m.getJSONArray("spese").toString()).apply(); break;
+            case "avvisi":
+                sp.putString("avvisi", m.getJSONObject("avvisi").toString()).remove("sotto").remove("viste").remove("base").apply();
+                if (m.getJSONObject("avvisi").length() > 0) permesso("notifiche");
+                PrezziJob.adesso(this);
+                break;
+            case "avvia": avvia(); break;
+            case "ferma":
+                stopService(new Intent(this, GuidaService.class));
+                dopo();
+                break;
+            case "permesso": permesso(m.optString("nome")); break;
+            case "esempio":
+                if (esempio == null) esempio = new Voce(this);
+                esempio.parla(m.optString("testo"));
+                break;
+            case "pdf":
+                if (!Pagamenti.attivo(this) || !m.optString("mese").matches("\\d{4}-\\d{2}")) break;
+                sp.putString("mese", m.optString("mese")).apply();
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, "Nota spese " + m.optString("mese") + ".pdf"), PDF);
+                break;
+            case "abbona": pagamenti.abbona(); break;
+            case "ripristina": pagamenti.controlla(); break;
+            case "gestisci": fuori(Uri.parse("https://play.google.com/store/account/subscriptions?sku=" + Pagamenti.PRODOTTO + "&package=" + getPackageName())); break;
+            default:
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int codice, int esito, Intent d) {
+        super.onActivityResult(codice, esito, d);
+        if (codice != PDF || esito != RESULT_OK || d == null || d.getData() == null) return;
+        try (OutputStream o = getContentResolver().openOutputStream(d.getData())) {
+            NotaSpese.scrivi(new JSONArray(Dati.pref(this).getString("spese", "[]")), Dati.pref(this).getString("mese", ""), o);
+            Toast.makeText(this, "PDF salvato.", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Il PDF non è stato salvato. Riprova.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---- vita dell'app
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -178,77 +265,33 @@ public class MainActivity extends Activity {
     }
 
     private void arrivo(Intent i) {
-        if (i != null && i.getBooleanExtra("avvia", false)) {
-            i.removeExtra("avvia");
-            avvia();
-        }
+        if (i == null || !i.getBooleanExtra("avvia", false)) return;
+        i.removeExtra("avvia");
+        vai = true;
+        avvia();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         pagamenti.controlla();
-        js("aggiorna()");
+        stato();
     }
 
     @Override
     protected void onDestroy() {
         pagamenti.chiudi();
         if (esempio != null) esempio.chiudi();
+        pagina = null;
         web.destroy();
-        sito.destroy();
         super.onDestroy();
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (scheda == 2 && sito.canGoBack()) sito.goBack();
-        else if (scheda != 0) apri(0);
+        if (web.canGoBack()) web.goBack();
         else super.onBackPressed();
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private WebView nuova() {
-        WebView w = new WebView(this);
-        WebSettings s = w.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
-        w.setBackgroundColor(getColor(R.color.sfondo));
-        w.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
-        return w;
-    }
-
-    private static WebResourceResponse vuota() {
-        return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
-    }
-
-    private void apri(int k) {
-        scheda = k;
-        sito.setVisibility(k == 2 ? View.VISIBLE : View.GONE);
-        web.setVisibility(k == 2 ? View.GONE : View.VISIBLE);
-        if (k == 2 && !sitoCaricato) {
-            sitoCaricato = true;
-            sito.loadUrl("https://" + SITO + "/");
-        }
-        if (k != 2) js("mostra('" + SCHEDE[k] + "')");
-        colora();
-    }
-
-    private void colora() {
-        for (int i = 0; i < 4; i++) {
-            tasti[i].setTextColor(getColor(i == scheda ? R.color.scelto : R.color.testo));
-            tasti[i].setTypeface(null, i == scheda ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-            tasti[i].setSelected(i == scheda);
-        }
-    }
-
-    private void js(String codice) {
-        runOnUiThread(() -> {
-            if (web != null) web.evaluateJavascript("window.pronta&&(" + codice + ")", null);
-        });
     }
 
     private void fuori(Uri u) {
@@ -259,7 +302,20 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- permessi
+    @SuppressLint("MissingPermission")
+    private JSONArray dispositivi() {
+        JSONArray a = new JSONArray();
+        if (Build.VERSION.SDK_INT >= 31 && !ha(Manifest.permission.BLUETOOTH_CONNECT)) return a;
+        try {
+            BluetoothAdapter ad = ((BluetoothManager) getSystemService(BLUETOOTH_SERVICE)).getAdapter();
+            if (ad != null) for (BluetoothDevice d : ad.getBondedDevices()) a.put(new JSONObject().put("id", d.getAddress()).put("nome", String.valueOf(d.getName())));
+        } catch (Exception e) {
+            // Bluetooth assente o spento
+        }
+        return a;
+    }
+
+    // ---- permessi e avvio
 
     private boolean ha(String p) {
         return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
@@ -273,297 +329,52 @@ public class MainActivity extends Activity {
         requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, codice);
     }
 
-    private void impostazioni() {
-        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    private void permesso(String nome) {
+        if (nome.equals("posizione")) chiediPosizione(SINGOLO);
+        else if (nome.equals("sempre") && Build.VERSION.SDK_INT >= 29) requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, SINGOLO);
+        else if (nome.equals("bluetooth") && Build.VERSION.SDK_INT >= 31) requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, SINGOLO);
+        else if (nome.equals("notifiche") && Build.VERSION.SDK_INT >= 33 && !ha(Manifest.permission.POST_NOTIFICATIONS)) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, SINGOLO);
     }
 
     @Override
     public void onRequestPermissionsResult(int codice, String[] p, int[] esiti) {
         super.onRequestPermissionsResult(codice, p, esiti);
-        if (codice == 2 && geoCb != null) {
+        if (codice == GEO && geoCb != null) {
             geoCb.invoke(geoOrigine, posizione(), false);
             geoCb = null;
         }
-        if (codice == 1 && avviaDopo) {
+        if (codice == AVVIA && avviaDopo) {
             avviaDopo = false;
             if (posizione()) avvia();
             else Toast.makeText(this, "Senza la posizione precisa non posso dirti dove conviene.", Toast.LENGTH_LONG).show();
         }
-        // Android non mostra più la domanda dopo due rifiuti: si va nelle impostazioni
-        if (codice == 3 && p.length > 0 && esiti[0] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(p[0])) impostazioni();
-        js("aggiorna()");
+        // dopo due rifiuti Android non mostra più la domanda: si va nelle impostazioni
+        if (codice == SINGOLO && p.length > 0 && esiti[0] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(p[0]))
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        stato();
     }
 
     private void avvia() {
-        if (!Pagamenti.attivo(this)) {
-            apri(0);
-            return;
-        }
-        if (Dati.profilo(this).optString("alim").isEmpty()) return;
+        if (!Pagamenti.attivo(this) || Dati.profilo(this).optString("alim").isEmpty()) return;
         if (!posizione()) {
             avviaDopo = true;
-            chiediPosizione(1);
+            List<String> l = new ArrayList<>();
+            l.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            l.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+            if (Build.VERSION.SDK_INT >= 33 && !ha(Manifest.permission.POST_NOTIFICATIONS)) l.add(Manifest.permission.POST_NOTIFICATIONS);
+            requestPermissions(l.toArray(new String[0]), AVVIA);
             return;
         }
-        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
-        if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+        if (!((LocationManager) getSystemService(LOCATION_SERVICE)).isProviderEnabled(LocationManager.GPS_PROVIDER)) {
             Toast.makeText(this, "Accendi la posizione del telefono, poi tocca di nuovo Avvia.", Toast.LENGTH_LONG).show();
             startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
             return;
         }
         startForegroundService(new Intent(this, GuidaService.class));
-        new Handler(Looper.getMainLooper()).postDelayed(() -> js("aggiorna()"), 600);
+        dopo();
     }
 
-    // ---- vicino a me
-
-    private void trovaPosizione(java.util.function.Consumer<Location> esito) {
-        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
-        Handler h = new Handler(Looper.getMainLooper());
-        Location ult = null;
-        try {
-            for (String p : lm.getProviders(true)) {
-                Location l = lm.getLastKnownLocation(p);
-                if (l != null && (ult == null || l.getTime() > ult.getTime())) ult = l;
-            }
-            if (ult != null && System.currentTimeMillis() - ult.getTime() < 120000) {
-                esito.accept(ult);
-                return;
-            }
-            final Location riserva = ult;
-            final boolean[] fatto = {false};
-            final LocationListener[] a = new LocationListener[1];
-            a[0] = new LocationListener() {
-                @Override
-                public void onLocationChanged(Location l) {
-                    chiudi(l);
-                }
-
-                void chiudi(Location l) {
-                    if (fatto[0]) return;
-                    fatto[0] = true;
-                    lm.removeUpdates(a[0]);
-                    esito.accept(l);
-                }
-
-                @Override
-                public void onStatusChanged(String p, int s, Bundle b) {
-                }
-
-                @Override
-                public void onProviderEnabled(String p) {
-                }
-
-                @Override
-                public void onProviderDisabled(String p) {
-                }
-            };
-            for (String p : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER})
-                if (lm.isProviderEnabled(p)) lm.requestLocationUpdates(p, 0, 0, a[0], Looper.getMainLooper());
-            h.postDelayed(() -> {
-                if (fatto[0]) return;
-                fatto[0] = true;
-                lm.removeUpdates(a[0]);
-                esito.accept(riserva);
-            }, 15000);
-        } catch (SecurityException | IllegalArgumentException e) {
-            esito.accept(ult);
-        }
-    }
-
-    private void vicini(boolean ricarica) {
-        if (!posizione()) {
-            js("vicini({errore:'permesso'})");
-            return;
-        }
-        trovaPosizione(l -> new Thread(() -> {
-            JSONObject o = new JSONObject();
-            try {
-                if (l == null) {
-                    o.put("errore", "posizione");
-                } else {
-                    Dati.pref(this).edit().putFloat("zonaLa", (float) l.getLatitude()).putFloat("zonaLo", (float) l.getLongitude()).apply();
-                    JSONObject p = Dati.profilo(this);
-                    Guida.Scelte s = Dati.scelte(this);
-                    JSONArray a = new JSONArray();
-                    if (ricarica) {
-                        for (Colonnine.Punto q : Dati.colonnine(this).vicine(l.getLatitude(), l.getLongitude(), Math.max(s.raggio, 15000), s.prese, 0)) {
-                            if (a.length() >= 80) break;
-                            a.put(new JSONObject().put("la", q.la).put("lo", q.lo).put("nome", q.nome()).put("dove", (q.via + (q.via.isEmpty() || q.citta.isEmpty() ? "" : ", ") + q.citta))
-                                    .put("km", q.metri * 1.3 / 1000).put("kw", q.kw).put("prese", new JSONArray(q.prese)).put("posti", q.posti).put("orari", q.orari).put("gratis", q.gratis)
-                                    .put("compatibile", q.compatibile).put("certa", q.presaCerta).put("rapida", q.rapida()));
-                        }
-                    } else {
-                        Consigli k = Dati.aggiorna(this) ? Dati.consigli(this, Dati.carburante(p)) : null;
-                        if (k == null) {
-                            o.put("errore", "rete");
-                        } else {
-                            List<Consigli.Stazione> v = k.vicine(l.getLatitude(), l.getLongitude(), s.raggio);
-                            double med = Consigli.mediano(v);
-                            o.put("tipico", med);
-                            for (Consigli.Stazione q : v) {
-                                double km = Autostrade.dist(l.getLatitude(), l.getLongitude(), q.la, q.lo) * 1.3 / 1000;
-                                a.put(new JSONObject().put("la", q.la).put("lo", q.lo).put("nome", q.nome).put("dove", q.comune).put("insegna", q.insegna).put("km", km).put("prezzo", q.prezzo)
-                                        .put("servito", q.servito).put("dubbio", q.prezzo < med * 0.87).put("netto", s.litri * (med - q.prezzo) - km / s.kmLitro * q.prezzo));
-                            }
-                        }
-                    }
-                    o.put("lista", a);
-                }
-            } catch (Exception e) {
-                try {
-                    o.put("errore", "dati");
-                } catch (Exception x) {
-                    return;
-                }
-            }
-            js("vicini(" + o.toString().replace("\u2028", " ").replace("\u2029", " ") + ")");
-        }).start());
-    }
-
-    // ---- segnalazioni
-
-    private void manda(String json) {
-        new Thread(() -> {
-            boolean ok = false;
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL("https://" + SITO + "/api/feedback").openConnection();
-                c.setConnectTimeout(10000);
-                c.setReadTimeout(15000);
-                c.setInstanceFollowRedirects(false);
-                c.setRequestMethod("POST");
-                c.setDoOutput(true);
-                c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                try (OutputStream o = c.getOutputStream()) {
-                    o.write(json.getBytes(StandardCharsets.UTF_8));
-                }
-                ok = c.getResponseCode() == 201;
-                c.disconnect();
-            } catch (Exception e) {
-                // si propone l'email
-            }
-            js("segnalato(" + ok + ")");
-        }).start();
-    }
-
-    private class Ponte {
-        @JavascriptInterface
-        public String profilo() {
-            return Dati.profilo(MainActivity.this).toString();
-        }
-
-        @JavascriptInterface
-        public void salva(String json) {
-            try {
-                Dati.pref(MainActivity.this).edit().putString("profilo", new JSONObject(json).toString()).apply();
-            } catch (Exception e) {
-                // profilo non valido: si tiene quello di prima
-            }
-        }
-
-        @JavascriptInterface
-        public String stato() {
-            try {
-                MainActivity m = MainActivity.this;
-                return new JSONObject().put("attivo", GuidaService.attivo).put("stato", GuidaService.stato).put("ultimo", GuidaService.ultimo)
-                        .put("pro", Pagamenti.attivo(m)).put("prova", BuildConfig.PROVA).put("prezzo", pagamenti.prezzo).put("messaggio", pagamenti.messaggio)
-                        .put("dataPrezzi", Dati.dataPrezzi(m)).put("versione", BuildConfig.VERSION_NAME).put("android", Build.VERSION.RELEASE).put("telefono", Build.MANUFACTURER + " " + Build.MODEL)
-                        .put("posizione", posizione())
-                        .put("sempre", Build.VERSION.SDK_INT < 29 || ha(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
-                        .put("bluetooth", Build.VERSION.SDK_INT < 31 || ha(Manifest.permission.BLUETOOTH_CONNECT))
-                        .put("notifiche", Build.VERSION.SDK_INT < 33 || ha(Manifest.permission.POST_NOTIFICATIONS)).toString();
-            } catch (Exception e) {
-                return "{}";
-            }
-        }
-
-        @JavascriptInterface
-        public void permesso(String nome) {
-            runOnUiThread(() -> {
-                if (nome.equals("posizione")) chiediPosizione(3);
-                else if (nome.equals("sempre") && Build.VERSION.SDK_INT >= 29) requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 3);
-                else if (nome.equals("bluetooth") && Build.VERSION.SDK_INT >= 31) requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 3);
-                else if (nome.equals("notifiche") && Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
-            });
-        }
-
-        @JavascriptInterface
-        @SuppressLint("MissingPermission")
-        public String dispositivi() {
-            JSONArray a = new JSONArray();
-            try {
-                BluetoothAdapter ad = ((BluetoothManager) getSystemService(BLUETOOTH_SERVICE)).getAdapter();
-                if (ad != null) for (BluetoothDevice d : ad.getBondedDevices()) a.put(new JSONObject().put("id", d.getAddress()).put("nome", String.valueOf(d.getName())));
-            } catch (Exception e) {
-                // permesso mancante o Bluetooth assente
-            }
-            return a.toString();
-        }
-
-        @JavascriptInterface
-        public void avvia() {
-            runOnUiThread(MainActivity.this::avvia);
-        }
-
-        @JavascriptInterface
-        public void ferma() {
-            stopService(new Intent(MainActivity.this, GuidaService.class));
-        }
-
-        @JavascriptInterface
-        public void esempio(String testo) {
-            runOnUiThread(() -> {
-                if (esempio == null) esempio = new Voce(MainActivity.this);
-                esempio.parla(testo);
-            });
-        }
-
-        @JavascriptInterface
-        public void vicini(boolean ricarica) {
-            runOnUiThread(() -> MainActivity.this.vicini(ricarica));
-        }
-
-        @JavascriptInterface
-        public void naviga(double la, double lo, String nome) {
-            runOnUiThread(() -> {
-                try {
-                    startActivity(GuidaService.naviga(la, lo, nome));
-                } catch (Exception e) {
-                    fuori(Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + la + "," + lo));
-                }
-            });
-        }
-
-        @JavascriptInterface
-        public void segnala(String json) {
-            manda(json);
-        }
-
-        @JavascriptInterface
-        public void email(String testo) {
-            runOnUiThread(() -> {
-                Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + POSTA + "?subject=" + Uri.encode("Segnalazione app Osserva Carburanti") + "&body=" + Uri.encode(testo)));
-                try {
-                    startActivity(i);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Scrivi a " + POSTA, Toast.LENGTH_LONG).show();
-                }
-            });
-        }
-
-        @JavascriptInterface
-        public void abbona() {
-            runOnUiThread(pagamenti::abbona);
-        }
-
-        @JavascriptInterface
-        public void ripristina() {
-            runOnUiThread(pagamenti::controlla);
-        }
-
-        @JavascriptInterface
-        public void gestisci() {
-            runOnUiThread(() -> fuori(Uri.parse("https://play.google.com/store/account/subscriptions?sku=" + Pagamenti.PRODOTTO + "&package=" + getPackageName())));
-        }
+    private void dopo() {
+        new Handler(Looper.getMainLooper()).postDelayed(this::stato, 700);
     }
 }

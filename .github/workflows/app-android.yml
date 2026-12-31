@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [app-android]
-    paths: ['app/android/**', '.github/workflows/app-android.yml']
+    paths: ['app/android/**', 'app/sito/aggiunte.js', '.github/workflows/app-android.yml']
 permissions:
   contents: write
 concurrency:
