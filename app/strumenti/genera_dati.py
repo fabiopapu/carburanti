@@ -8,7 +8,7 @@ Uso: genera_dati.py cartella_uscita
 import collections, json, math, re, sys, time, urllib.parse, urllib.request
 
 SERVER = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
-UA = "OsservaCarburanti/1.0 (+https://prezzicarburante.com)"
+UA = "PrezziCarburanti/1.0 (+https://prezzicarburante.com)"
 
 
 def overpass(q):

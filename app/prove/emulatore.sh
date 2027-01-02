@@ -5,7 +5,7 @@ foto(){ adb exec-out screencap -p > $O/$1.png; }
 cima(){ adb shell dumpsys activity activities < /dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r'; }
 tocca(){ adb shell uiautomator dump /sdcard/u.xml < /dev/null > /dev/null 2>&1; B=$(adb shell cat /sdcard/u.xml < /dev/null | grep -oE "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' '); set -- "$1" $B; if [ -n "${5:-}" ]; then adb shell input tap $((($2+$4)/2)) $((($3+$5)/2)) < /dev/null; echo "toccato: $1"; else echo "non trovato: $1"; fi; }
 accetta(){ echo "sopra a tutto: $(cima)"; tocca "Close app"; sleep 1; foto $1-domanda; tocca "Sì, portami"; sleep 2; foto $1-saluto; sleep 11; echo "dopo il sì: $(cima)"; adb shell dumpsys activity activities < /dev/null | grep -oE "dat=(google|geo|https)[^ ]*" | sort -u | head -3; foto $1-navigatore; adb shell input keyevent HOME < /dev/null; }
-adb install -r OsservaCarburanti.apk
+adb install -r PrezziCarburanti.apk
 adb logcat -c
 adb shell settings put global hide_error_dialogs 1
 adb shell am start -W -n $A/com.prezzicarburante.app.MainActivity; sleep 25; foto 1-benvenuto

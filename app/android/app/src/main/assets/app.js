@@ -73,7 +73,7 @@ function disegna(){
   const e = P.alim === "elettrica", per = [];
   if (S.pro && P.alim){
     if (!S.posizione) per.push(["posizione","Posizione precisa","Serve a trovare uscite e distributori. Resta sul telefono."]);
-    else if ((P.avvioAuto ?? true) && !S.sempre) per.push(["sempre","Partenza da sola","Osserva Carburanti usa la posizione anche ad app chiusa, solo mentre il telefono è collegato alla tua auto, per dirti dove conviene. Scegli «Consenti sempre»."]);
+    else if ((P.avvioAuto ?? true) && !S.sempre) per.push(["sempre","Partenza da sola","Prezzi Carburanti usa la posizione anche ad app chiusa, solo mentre il telefono è collegato alla tua auto, per dirti dove conviene. Scegli «Consenti sempre»."]);
     if ((P.avvioAuto ?? true) && !S.bluetooth) per.push(["bluetooth","Riconoscere l'auto","Per accorgersi che il telefono si è collegato al Bluetooth dell'auto."]);
     if (!S.sopra) per.push(["sopra","Domanda sopra il navigatore","Così «Vuoi andarci?» compare sopra Maps o Waze, con due pulsanti grandi. Attiva «Mostra sopra altre app»."]);
     if ((P.rispostaVoce ?? true) && !S.microfono) per.push(["microfono","Rispondere a voce","Il microfono ascolta solo dopo la domanda, per pochi secondi, il tuo sì o no."]);

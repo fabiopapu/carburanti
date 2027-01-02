@@ -18,16 +18,16 @@ jobs:
       - name: Scarica CSV prezzi regionali
         run: |
           mkdir -p dati
-          curl -fsSL "https://www.mimit.gov.it/images/stories/carburanti/MediaRegionaleStradale.csv" -o dati/prezzi_regionali.csv -A "OsservaCarburanti/1.0"
+          curl -fsSL "https://www.mimit.gov.it/images/stories/carburanti/MediaRegionaleStradale.csv" -o dati/prezzi_regionali.csv -A "PrezziCarburanti/1.0"
 
       - name: Scarica CSV media nazionale autostrade
         run: |
-          curl -fsSL "https://www.mimit.gov.it/images/stories/carburanti/MediaNazionaleAutostradale.csv" -o dati/prezzi_autostrade.csv -A "OsservaCarburanti/1.0" || echo "autostrade non disponibili, continuo"
+          curl -fsSL "https://www.mimit.gov.it/images/stories/carburanti/MediaNazionaleAutostradale.csv" -o dati/prezzi_autostrade.csv -A "PrezziCarburanti/1.0" || echo "autostrade non disponibili, continuo"
 
       - name: Scarica anagrafica e prezzi puntuali di tutti gli impianti
         run: |
-          curl -fsSL "https://www.mimit.gov.it/images/exportCSV/anagrafica_impianti_attivi.csv" -o /tmp/anagrafica.csv -A "OsservaCarburanti/1.0"
-          curl -fsSL "https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv" -o /tmp/prezzi_puntuali.csv -A "OsservaCarburanti/1.0"
+          curl -fsSL "https://www.mimit.gov.it/images/exportCSV/anagrafica_impianti_attivi.csv" -o /tmp/anagrafica.csv -A "PrezziCarburanti/1.0"
+          curl -fsSL "https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv" -o /tmp/prezzi_puntuali.csv -A "PrezziCarburanti/1.0"
 
       - name: Comprimi in impianti.json
         run: |

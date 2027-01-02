@@ -167,7 +167,7 @@ public class MainActivity extends Activity {
         @Override
         public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!r.isForMainFrame()) return;
-            v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='margin:0;background:#eef0ee;font:16px sans-serif;color:#161b20'><div style='background:#0b4ea2;color:#fff;padding:24px 20px;font-size:24px;font-weight:800;text-transform:uppercase'>Osserva Carburanti</div>"
+            v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='margin:0;background:#eef0ee;font:16px sans-serif;color:#161b20'><div style='background:#0b4ea2;color:#fff;padding:24px 20px;font-size:24px;font-weight:800;text-transform:uppercase'>Prezzi Carburanti</div>"
                     + "<p style='padding:20px'>Non c'è connessione.</p><a href='" + SITO + "/' style='display:block;margin:0 20px;padding:14px;text-align:center;border-radius:8px;background:#0b4ea2;color:#fff;font-weight:700;text-decoration:none'>Riprova</a>", "text/html", "utf-8", null);
         }
     }

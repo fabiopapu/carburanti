@@ -30,7 +30,7 @@ jobs:
       - name: Pubblica l'APK di prova
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp app/android/app/build/outputs/apk/prova/debug/app-prova-debug.apk OsservaCarburanti.apk
-          cp app/android/app/build/outputs/bundle/playRelease/app-play-release.aab OsservaCarburanti-non-firmata.aab
+          cp app/android/app/build/outputs/apk/prova/debug/app-prova-debug.apk PrezziCarburanti.apk
+          cp app/android/app/build/outputs/bundle/playRelease/app-play-release.aab PrezziCarburanti-non-firmata.aab
           gh release delete app-prova --cleanup-tag --yes || true
-          gh release create app-prova OsservaCarburanti.apk OsservaCarburanti-non-firmata.aab --prerelease --target "$GITHUB_SHA" --title "App Android di prova" --notes "versionCode: ${GITHUB_RUN_NUMBER}"
+          gh release create app-prova PrezziCarburanti.apk PrezziCarburanti-non-firmata.aab --prerelease --target "$GITHUB_SHA" --title "App Android di prova" --notes "versionCode: ${GITHUB_RUN_NUMBER}"

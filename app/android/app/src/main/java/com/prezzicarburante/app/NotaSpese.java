@@ -45,7 +45,7 @@ final class NotaSpese {
         c.drawText(num(tot, 2) + " €", X[5], y + 14, p);
         p.setTypeface(Typeface.DEFAULT);
         p.setTextSize(9);
-        c.drawText("Riepilogo compilato a mano con Osserva Carburanti. Non è un documento fiscale e non sostituisce la fattura.", 40, 810, p);
+        c.drawText("Riepilogo compilato a mano con Prezzi Carburanti. Non è un documento fiscale e non sostituisce la fattura.", 40, 810, p);
         d.finishPage(pag);
         d.writeTo(out);
         d.close();
