@@ -15,7 +15,8 @@ public class Prova {
     }
     Colonnine col=new Colonnine(colonnine(x[2]));
     Consigli k=new Consigli(r,leggi(x[1]+"/gasolio.tsv")), kb=new Consigli(r,leggi(x[1]+"/benzina.tsv"));
-    Guida.Voce v=(t,d,la,lo,n)->{conta++;System.out.println("   ["+ora/60000+" min] "+t+"\n        "+d);};
+    Guida.Voce v=(t,d,la,lo,n,ch)->{conta++;System.out.println("   ["+ora/60000+" min] "+t+"\n        "+d+(ch?" Vuoi andarci?":""));};
+    for(String[] q:new String[][]{{"sì","1"},{"Si grazie","1"},{"ok va bene","1"},{"no","-1"},{"no va bene così","-1"},{"non adesso","-1"},{"boh","0"},{"sinistra","0"},{"Sì, portami","1"},{"casino","0"}}) if(Risposta.leggi(q[0])!=Integer.parseInt(q[1])) System.out.println("RISPOSTA SBAGLIATA "+q[0]);
     // autostrade
     for(double[] a:new double[][]{{45.7365,7.3700,95},{45.3510,9.3170,130},{43.80,11.13,170},{41.99,12.65,20}}) for(int e=0;e<2;e++){
       Autostrade.Posto p=r.trova(a[0],a[1],a[2],5000); if(p==null){System.out.println("partenza non trovata");continue;}

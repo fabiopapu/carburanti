@@ -79,7 +79,7 @@ final class Dati {
         s.kwMin = p.optInt("kwMin", 0);
         s.litri = Math.max(1, p.optDouble("litri", 40));
         s.kmLitro = Math.max(1, p.optDouble("kmLitro", 15));
-        s.soglia = p.optDouble("soglia", 2);
+        s.cent = p.optDouble("cent", 3);
         s.raggio = p.optDouble("raggio", 8) * 1000;
         s.allaPartenza = p.optBoolean("allaPartenza", true);
         s.strade = p.optBoolean("strade", true);

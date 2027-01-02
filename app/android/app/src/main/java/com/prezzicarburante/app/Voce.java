@@ -17,9 +17,10 @@ final class Voce {
     private final AudioFocusRequest focus;
     private final List<String> coda = new ArrayList<>();
     private TextToSpeech tts;
-    private boolean pronta;
+    private boolean pronta, rotta;
     private int aperte;
-    private Runnable allaFine;
+    private final List<Runnable> codaDopo = new ArrayList<>();
+    private final java.util.Map<String, Runnable> finali = new java.util.HashMap<>();
 
     Voce(Context c) {
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
@@ -32,7 +33,10 @@ final class Voce {
     private synchronized void pronta(int esito, AudioAttributes a) {
         if (tts == null) return;
         if (esito != TextToSpeech.SUCCESS) {
+            for (Runnable d : codaDopo) if (d != null) d.run();
             coda.clear();
+            codaDopo.clear();
+            rotta = true;
             return;
         }
         tts.setLanguage(Locale.ITALIAN);
@@ -44,43 +48,50 @@ final class Voce {
 
             @Override
             public void onDone(String id) {
-                if (id != null) finita();
+                if (id != null) finita(id);
             }
 
             @Override
             public void onError(String id) {
-                finita();
+                if (id != null) finita(id);
             }
         });
         pronta = true;
-        for (String s : coda) parla(s);
+        for (int i = 0; i < coda.size(); i++) parla(coda.get(i), codaDopo.get(i));
         coda.clear();
+        codaDopo.clear();
     }
 
-    synchronized void parla(String s) {
+    void parla(String s) {
+        parla(s, null);
+    }
+
+    /** dopo: cosa fare quando questa frase è finita (o se la voce non può parlare). */
+    synchronized void parla(String s, Runnable dopo) {
         if (tts == null) return;
-        if (!pronta) {
-            coda.add(s);
+        if (rotta) { // telefono senza sintesi vocale: restano scritte e pulsanti
+            if (dopo != null) dopo.run();
             return;
         }
+        if (!pronta) {
+            coda.add(s);
+            codaDopo.add(dopo);
+            return;
+        }
+        String id = "v" + System.nanoTime();
         audio.requestAudioFocus(focus);
         aperte++;
+        if (dopo != null) finali.put(id, dopo);
         tts.playSilentUtterance(500, TextToSpeech.QUEUE_ADD, null);
-        tts.speak(s, TextToSpeech.QUEUE_ADD, null, "v" + System.nanoTime());
+        if (tts.speak(s, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) finita(id);
     }
 
-    synchronized void quandoFinisce(Runnable r) {
-        allaFine = r;
-    }
-
-    private void finita() {
-        Runnable r = null;
+    private void finita(String id) {
+        Runnable r;
         synchronized (this) {
             if (aperte > 0) aperte--;
-            if (aperte == 0) {
-                audio.abandonAudioFocusRequest(focus);
-                r = allaFine;
-            }
+            if (aperte == 0) audio.abandonAudioFocusRequest(focus);
+            r = finali.remove(id);
         }
         if (r != null) r.run();
     }

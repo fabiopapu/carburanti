@@ -12,6 +12,10 @@ final class Consigli {
         double la, lo, prezzo;
         String nome, comune, insegna = "";
         boolean servito;
+
+        String id() {
+            return la + "," + lo;
+        }
     }
 
     static final class Consiglio {
@@ -55,6 +59,11 @@ final class Consigli {
 
     /** Miglior consiglio possibile da qui, o null. */
     Consiglio migliore(Autostrade.Posto p, double prezzoAuto, double litri, double kmLitro) {
+        return migliore(p, prezzoAuto, prezzoAuto, litri, kmLitro, java.util.Collections.<String>emptySet());
+    }
+
+    /** Come sopra, ma solo distributori che costano al massimo tetto e che non sono tra gli esclusi. */
+    Consiglio migliore(Autostrade.Posto p, double prezzoAuto, double tetto, double litri, double kmLitro, java.util.Set<String> esclusi) {
         Consiglio best = null;
         for (Autostrade.Avanti a : rete.uscite(p, GUARDA)) {
             if (a.metri < TARDI || areaServizio(a.u.nome)) continue;
@@ -65,6 +74,7 @@ final class Consigli {
                         List<Stazione> l = griglia.get(chiave(i, j));
                         if (l == null) continue;
                         for (Stazione s : l) {
+                            if (s.prezzo > tetto || esclusi.contains(s.id())) continue;
                             if (s.prezzo < prezzoAuto * 0.85) continue; // troppo basso per essere vero: prezzo sbagliato
                             double aria = Autostrade.dist(f[0], f[1], s.la, s.lo);
                             if (aria > RAGGIO) continue;
@@ -129,9 +139,15 @@ final class Consigli {
         return r == 1 ? "un chilometro" : r + " chilometri";
     }
 
-    static String voce(Consiglio c, String carburante) {
+    /** "5 centesimi in meno al litro. Tolta la deviazione, circa 1 euro e 70 sul pieno" */
+    static String meno(double differenza, double risparmio, boolean chili) {
+        long c = Math.round(differenza * 100);
+        return (c == 1 ? "un centesimo" : c + " centesimi") + " in meno al " + (chili ? "chilo" : "litro") + ". Tolta la deviazione, circa " + euro(risparmio) + " sul pieno";
+    }
+
+    static String voce(Consiglio c, String carburante, double differenza) {
         return "Tra " + km(c.metriUscita / 1000) + ", uscita " + c.uscita.replace(" - ", ", ") + ". "
                 + "Dopo circa " + km(c.kmDopo) + " trovi " + carburante + " da " + c.s.nome + " a " + prezzo(c.s.prezzo)
-                + (c.s.servito ? ", servito" : "") + ". Su " + Math.round(c.litri) + " litri risparmi circa " + euro(c.risparmio) + " rispetto alla media in autostrada.";
+                + (c.s.servito ? ", servito" : "") + ": " + meno(differenza, c.risparmio, carburante.contains("metano")) + ".";
     }
 }

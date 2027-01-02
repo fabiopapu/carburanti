@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "prezzicarburante.com", SITO = "https://" + HOST;
     private static final int AVVIA = 1, GEO = 2, SINGOLO = 3, PDF = 4;
 
+    static volatile boolean davanti;
     private WebView web;
     private JavaScriptReplyProxy pagina;
     private boolean avviaDopo, vai;
@@ -195,7 +196,7 @@ public class MainActivity extends Activity {
                         .put("dataPrezzi", Dati.dataPrezzi(this)).put("versione", BuildConfig.VERSION_NAME).put("android", Build.VERSION.RELEASE).put("telefono", Build.MANUFACTURER + " " + Build.MODEL)
                         .put("profilo", Dati.profilo(this)).put("rimandato", sp.getBoolean("rimandato", false))
                         .put("spese", new JSONArray(sp.getString("spese", "[]"))).put("avvisi", new JSONObject(sp.getString("avvisi", "{}")))
-                        .put("posizione", posizione()).put("dispositivi", dispositivi()).put("vai", vai)
+                        .put("posizione", posizione()).put("microfono", ha(Manifest.permission.RECORD_AUDIO)).put("sopra", Settings.canDrawOverlays(this)).put("dispositivi", dispositivi()).put("vai", vai)
                         .put("sempre", Build.VERSION.SDK_INT < 29 || ha(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
                         .put("bluetooth", Build.VERSION.SDK_INT < 31 || ha(Manifest.permission.BLUETOOTH_CONNECT))
                         .put("notifiche", Build.VERSION.SDK_INT < 33 || ha(Manifest.permission.POST_NOTIFICATIONS));
@@ -230,7 +231,8 @@ public class MainActivity extends Activity {
             case "permesso": permesso(m.optString("nome")); break;
             case "esempio":
                 if (esempio == null) esempio = new Voce(this);
-                esempio.parla(m.optString("testo"));
+                esempio.parla(m.optString("testo"), Conferma::domandaFinita);
+                startActivity(Conferma.apri(this, "Esempio: esci a Ivrea", 45.4647, 7.8790, "Ivrea"));
                 break;
             case "pdf":
                 if (!Pagamenti.attivo(this) || !m.optString("mese").matches("\\d{4}-\\d{2}")) break;
@@ -286,8 +288,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        davanti = true;
         pagamenti.controlla();
         stato();
+    }
+
+    @Override
+    protected void onPause() {
+        davanti = false;
+        super.onPause();
     }
 
     @Override
@@ -343,6 +352,8 @@ public class MainActivity extends Activity {
 
     private void permesso(String nome) {
         if (nome.equals("posizione")) chiediPosizione(SINGOLO);
+        else if (nome.equals("microfono")) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, SINGOLO);
+        else if (nome.equals("sopra")) startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
         else if (nome.equals("sempre") && Build.VERSION.SDK_INT >= 29) requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, SINGOLO);
         else if (nome.equals("bluetooth") && Build.VERSION.SDK_INT >= 31) requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, SINGOLO);
         else if (nome.equals("notifiche") && Build.VERSION.SDK_INT >= 33 && !ha(Manifest.permission.POST_NOTIFICATIONS)) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, SINGOLO);

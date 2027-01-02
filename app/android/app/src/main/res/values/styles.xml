@@ -6,4 +6,10 @@
         <item name="android:navigationBarColor">@color/cemento</item>
         <item name="android:windowBackground">@color/blu</item>
     </style>
+    <style name="Domanda" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

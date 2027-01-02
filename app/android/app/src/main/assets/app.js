@@ -75,7 +75,9 @@ function disegna(){
     if (!S.posizione) per.push(["posizione","Posizione precisa","Serve a trovare uscite e distributori. Resta sul telefono."]);
     else if ((P.avvioAuto ?? true) && !S.sempre) per.push(["sempre","Partenza da sola","Osserva Carburanti usa la posizione anche ad app chiusa, solo mentre il telefono è collegato alla tua auto, per dirti dove conviene. Scegli «Consenti sempre»."]);
     if ((P.avvioAuto ?? true) && !S.bluetooth) per.push(["bluetooth","Riconoscere l'auto","Per accorgersi che il telefono si è collegato al Bluetooth dell'auto."]);
-    if (!S.notifiche) per.push(["notifiche","Notifiche","Per lasciarti scritto il consiglio, con il tasto «Portami lì»."]);
+    if (!S.sopra) per.push(["sopra","Domanda sopra il navigatore","Così «Vuoi andarci?» compare sopra Maps o Waze, con due pulsanti grandi. Attiva «Mostra sopra altre app»."]);
+    if ((P.rispostaVoce ?? true) && !S.microfono) per.push(["microfono","Rispondere a voce","Il microfono ascolta solo dopo la domanda, per pochi secondi, il tuo sì o no."]);
+    if (!S.notifiche) per.push(["notifiche","Notifiche","Per lasciarti scritto il consiglio, con i tasti Sì e No."]);
   }
   const nomeAuto = (ALIM.find(a => a[0] === P.alim) || [])[1];
   guida.innerHTML = `<h2>🚗 Esci e risparmia</h2>
@@ -89,14 +91,16 @@ function disegna(){
   document.querySelector("#mia-auto summary").innerHTML = `La mia auto<small>${nomeAuto || "da scegliere"}</small>`;
   voci.innerHTML = `${si("avvioAuto","Quando mi collego all'auto","Parte da sola con il Bluetooth.")}${si("allaPartenza","Alla partenza",e ? "La ricarica adatta più vicina." : "Il distributore più conveniente vicino a te.")}
   ${e ? "" : si("strade","Sulle strade normali","Un distributore davanti a te che costa meno.")}${si("autostrada","In autostrada",e ? "Le ricariche rapide vicino alle uscite." : "L'uscita dove si risparmia.")}
-  <button class="oc-link" data-az="esempio">Senti un esempio</button>
-  <p class="calc-sotto" style="margin:0">${e ? "" : "Di solito si risparmiano da 1 a 3 euro su 40 litri. "}Prezzi del ${esc2((S.dataPrezzi || "giorno").replace(/-/g, "/"))}: al distributore fa fede il cartello.${S.titolare ? ` Sbloccato con il tuo codice. <button class="oc-link" data-az="blocca" style="padding:0">Guarda la versione gratis</button>` : ` <button class="oc-link" data-az="gestisci" style="padding:0">Gestisci l'abbonamento</button>`}</p>`;
+  ${si("rispostaVoce","Rispondo a voce","Dici sì o no. I pulsanti ci sono sempre.")}
+  <button class="oc-link" data-az="esempio">Prova la domanda</button>
+  <p class="calc-sotto" style="margin:0">Al massimo una proposta ogni 15 minuti. Se dici no, quel posto non te lo ripropongo. ${e ? "" : "Di solito si risparmiano da 1 a 3 euro su 40 litri. "}Prezzi del ${esc2((S.dataPrezzi || "giorno").replace(/-/g, "/"))}: al distributore fa fede il cartello.${S.titolare ? ` Sbloccato con il tuo codice. <button class="oc-link" data-az="blocca" style="padding:0">Guarda la versione gratis</button>` : ` <button class="oc-link" data-az="gestisci" style="padding:0">Gestisci l'abbonamento</button>`}</p>`;
 
   const prese = (P.prese || "Type 2,CCS2").split(",");
   auto.innerHTML = `<div class="calc-griglia">
   ${tendina("alim","Alimentazione",[...(P.alim ? [] : [["","Scegli"]]),...ALIM],P.alim || "")}
-  ${P.alim && !e ? campo("litri",P.alim === "metano" ? "Chili per pieno" : "Litri per pieno",P.litri || 40) + campo("kmLitro",P.alim === "metano" ? "Km con un chilo" : "Km con un litro",P.kmLitro || 15) + tendina("soglia","Parla se risparmio almeno",[1,2,3,5].map(x => [x,x + " €"]),P.soglia || 2) : ""}
+  ${P.alim && !e ? campo("litri",P.alim === "metano" ? "Chili per pieno" : "Litri per pieno",P.litri || 40) + campo("kmLitro",P.alim === "metano" ? "Km con un chilo" : "Km con un litro",P.kmLitro || 15) + tendina("cent","Avvisami da",[2,3,5,8].map(x => [x,x + (P.alim === "metano" ? " cent in meno al kg" : " cent in meno al litro")]),P.cent || 3) : ""}
   ${P.alim ? tendina("raggio","Cerca entro",[3,5,8,15,25].map(x => [x,x + " km"]),P.raggio || 8) : ""}
+  ${P.alim ? tendina("navigatore","Navigatore",[["maps","Google Maps"],["waze","Waze"]],P.navigatore || "maps") : ""}
   ${spina() ? tendina("kwMin","Potenza minima",[[0,"Qualsiasi"],[11,"11 kW"],[22,"22 kW"],[50,"50 kW"],[100,"100 kW"]],P.kwMin || 0) : ""}
   ${(S.dispositivi || []).length ? tendina("dispositivo","Bluetooth dell'auto",[["","Riconoscilo da solo"],...S.dispositivi.map(d => [d.id,d.nome])],P.dispositivo || "") : ""}</div>
   ${spina() ? `<div class="chips" role="group" aria-label="Prese dell'auto">${["Type 2","CCS2","CHAdeMO"].map(x => `<button class="chip ${prese.includes(x) ? "attivo" : ""}" aria-pressed="${prese.includes(x)}" data-presa="${x}">${x}</button>`).join("")}</div>` : ""}`;
@@ -127,7 +131,7 @@ function privacy(){
   const v = document.createElement("div"); v.className = "oc-velo";
   v.innerHTML = `<div class="oc-foglio" role="dialog" aria-modal="true"><h2>Privacy e pagamenti dell'app</h2>
   <h3>Posizione</h3><p>Serve a trovare distributori, uscite e colonnine vicino a te. Con «Consenti sempre» viene usata anche ad app chiusa, solo mentre la voce è accesa. La voce fa i calcoli sul telefono: la posizione non viene inviata a noi e il percorso non viene salvato.</p>
-  <h3>Pagamenti</h3><p>L'abbonamento si paga con Google Play. Noi non vediamo carte o conti, solo se l'abbonamento è attivo. Si disdice da Google Play.</p>
+  <h3>Microfono</h3><p>Si accende solo dopo la domanda «Vuoi andarci?», per pochi secondi, per capire il tuo sì o no. La voce la riconosce il servizio vocale del telefono, di solito quello di Google: noi non la riceviamo e non la salviamo.</p><h3>Pagamenti</h3><p>L'abbonamento si paga con Google Play. Noi non vediamo carte o conti, solo se l'abbonamento è attivo. Si disdice da Google Play.</p>
   <h3>Profilo, avvisi e nota spese</h3><p>Restano sul telefono e si cancellano disinstallando l'app.</p>
   <h3>Segnalazioni</h3><p>Riceviamo il testo, l'email se la scrivi, versione dell'app, modello del telefono e tipo di auto. Le usiamo solo per rispondere e correggere e le cancelliamo entro 12 mesi.</p>
   <p>Dentro l'app non ci sono pubblicità né Google Analytics. Per il sito vale la <a href="/privacy">sua informativa</a>.</p><button class="oc-btn" data-chiudi>Chiudi</button></div>`;
@@ -142,7 +146,7 @@ document.addEventListener("click", e => {
   else if (d.az === "benvenuto") benvenuto();
   else if (d.az === "privacy") privacy();
   else if (d.az === "mettiCodice") codice();
-  else if (d.az === "esempio") manda("esempio", {testo: P.alim === "elettrica" ? "Questo è un esempio. Tra 8 chilometri, uscita Ivrea, c'è una ricarica rapida adatta alla tua auto." : "Questo è un esempio. Tra 8 chilometri, uscita Ivrea. Dopo circa 2 chilometri trovi un distributore più conveniente. Risparmi circa 2 euro."});
+  else if (d.az === "esempio") manda("esempio", {testo: P.alim === "elettrica" ? "Questo è un esempio. Tra 8 chilometri, uscita Ivrea, c'è una ricarica rapida adatta alla tua auto. Vuoi andarci?" : "Questo è un esempio. Tra 8 chilometri, uscita Ivrea. Dopo circa 2 chilometri trovi un distributore più conveniente: 5 centesimi in meno al litro, circa 2 euro sul pieno. Vuoi andarci?"});
   else if (d.az === "spesa"){
     const x = {id:Date.now(), data:id("ns-data").value, dove:id("ns-dove").value.trim(), q:num(id("ns-q").value), unita:P.alim === "elettrica" ? "kWh" : P.alim === "metano" ? "kg" : "L", euro:num(id("ns-euro").value), km:num(id("ns-km").value), targa:id("ns-targa").value.trim().toUpperCase()};
     if (!x.data || !x.euro){ id("ns-esito").textContent = "Servono almeno la data e l'importo."; return }
@@ -156,7 +160,7 @@ document.addEventListener("change", e => {
   if (d.si) P[d.si] = e.target.checked;
   else if (d.num){ const n = num(e.target.value); if (n && n < 1000) P[d.num] = n; adatta() }
   else if (d.sel === "alim"){ if (e.target.value) scelta(e.target.value); return }
-  else if (d.sel) P[d.sel] = d.sel === "dispositivo" ? e.target.value : +e.target.value;
+  else if (d.sel) P[d.sel] = d.sel === "dispositivo" || d.sel === "navigatore" ? e.target.value : +e.target.value;
   else return;
   salva();
 });

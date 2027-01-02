@@ -125,6 +125,7 @@ ELENCO = "<!doctype html><html lang=it><title>Segnalazioni</title>" + STILE + ""
 
 PRIVACY = "<!doctype html><html lang=it><title>Privacy dell'app Osserva Carburanti</title>" + STILE + """<h1>Privacy dell'app Osserva Carburanti</h1>
 <h2>Posizione</h2><p>Serve a trovare distributori, uscite e colonnine vicino a te. Se scegli «Consenti sempre» viene usata anche ad app chiusa, solo mentre la guida a voce è accesa. La guida a voce fa i calcoli sul telefono: la posizione non viene inviata a noi e il percorso non viene salvato.</p>
+<h2>Microfono</h2><p>Si accende solo dopo la domanda «Vuoi andarci?», per pochi secondi, per capire il tuo sì o no. La voce viene riconosciuta dal servizio vocale del telefono, di solito quello di Google: noi non la riceviamo e non la salviamo. Puoi non dare il permesso e usare i pulsanti.</p>
 <h2>Bluetooth</h2><p>Serve solo a riconoscere quando il telefono si collega all'auto. L'elenco dei dispositivi non esce dal telefono.</p>
 <h2>Pagamenti</h2><p>L'abbonamento annuale si paga con Google Play. Noi non vediamo carte o conti, solo se l'abbonamento è attivo. Si disdice da Google Play.</p>
 <h2>Profilo dell'auto, avvisi e nota spese</h2><p>Restano sul telefono e si cancellano disinstallando l'app.</p>

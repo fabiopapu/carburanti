@@ -19,6 +19,7 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 
 /** Segue il viaggio in sottofondo, mentre Google Maps o Waze restano aperti, e parla solo quando conviene. */
 public class GuidaService extends Service implements LocationListener {
@@ -55,6 +56,13 @@ public class GuidaService extends Service implements LocationListener {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if ("NO".equals(i.getAction())) { // rifiutato dalla notifica: non verrà riproposto
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(43);
+            Conferma.chiudi();
+            ultimo = "";
+            if (!attivo) stopSelf();
+            return START_NOT_STICKY;
+        }
         if (i.getBooleanExtra("bluetooth", false)) daBluetooth = true;
         if (attivo) return START_NOT_STICKY;
         canali(this);
@@ -67,6 +75,7 @@ public class GuidaService extends Service implements LocationListener {
             return START_NOT_STICKY;
         }
         attivo = true;
+        qui = this;
         ultimo = "";
         stato = "Cerco la posizione…";
         fermoDal = SystemClock.elapsedRealtime();
@@ -147,19 +156,67 @@ public class GuidaService extends Service implements LocationListener {
             mostra(guida.inAutostrada ? "In autostrada " + guida.sigla + ": controllo le uscite." : "Controllo i prezzi intorno a te.");
     }
 
-    private void avviso(String titolo, String testo, double la, double lo, String nome) {
+    static final String SALUTO = "Ti porto al distributore. Dopo il pieno ricordati di reimpostare la tua meta.";
+    private static GuidaService qui;
+
+    private void avviso(String titolo, String testo, double la, double lo, String nome, boolean chiedi) {
+        String tutto = chiedi ? testo + " Vuoi andarci?" : testo;
         ultimo = testo;
-        voce.parla(testo);
-        Notification.Builder b = new Notification.Builder(this, AVVISI).setSmallIcon(R.drawable.ic_goccia).setContentTitle(titolo).setContentText(testo)
-                .setStyle(new Notification.BigTextStyle().bigText(testo)).setAutoCancel(true).setTimeoutAfter(30 * 60000L);
+        Notification.Builder b = new Notification.Builder(this, AVVISI).setSmallIcon(R.drawable.ic_goccia).setContentTitle(titolo).setContentText(tutto)
+                .setStyle(new Notification.BigTextStyle().bigText(tutto)).setAutoCancel(true).setTimeoutAfter((chiedi ? 10 : 30) * 60000L);
         if (la != 0) {
-            PendingIntent p = PendingIntent.getActivity(this, (int) (ultimo.hashCode() & 0xffff) + 100, naviga(la, lo, nome), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            b.setContentIntent(p).addAction(new Notification.Action.Builder(null, "Portami lì", p).build());
+            Intent si = Conferma.apri(this, titolo, la, lo, nome).putExtra("si", true);
+            PendingIntent ps = PendingIntent.getActivity(this, 101, si, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            b.addAction(new Notification.Action.Builder(null, chiedi ? "Sì, portami" : "Portami lì", ps).build());
+            if (chiedi) b.addAction(new Notification.Action.Builder(null, "No", PendingIntent.getService(this, 102, new Intent(this, GuidaService.class).setAction("NO"), PendingIntent.FLAG_IMMUTABLE)).build());
         }
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(43, b.build());
+        voce.parla(tutto, chiedi ? Conferma::domandaFinita : null);
+        if (chiedi && (Settings.canDrawOverlays(this) || MainActivity.davanti))
+            try { // con il permesso "sopra le altre app" la domanda compare anche sopra il navigatore
+                startActivity(Conferma.apri(this, titolo, la, lo, nome));
+            } catch (RuntimeException e) {
+                // restano i pulsanti della notifica
+            }
     }
 
-    /** Apre il navigatore che usi di solito. */
+    /** Da Conferma. Restituisce true se la voce sta parlando e avviserà quando ha finito. */
+    static boolean risposta(Context c, boolean si) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        nm.cancel(43);
+        GuidaService g = qui;
+        if (!si) {
+            ultimo = "";
+            return false;
+        }
+        nm.notify(43, new Notification.Builder(c, AVVISI).setSmallIcon(R.drawable.ic_goccia).setContentTitle("Dopo il pieno reimposta la tua meta")
+                .setContentText("Il navigatore ora va al distributore.").setAutoCancel(true).setTimeoutAfter(2 * 3600000L).build());
+        if (g == null || g.h == null || g.voce == null) return false;
+        ultimo = SALUTO;
+        g.h.post(() -> {
+            if (g.guida != null) g.guida.accettata(SystemClock.elapsedRealtime());
+        });
+        g.voce.parla(SALUTO, Conferma::salutoFinito);
+        return true;
+    }
+
+    /** Apre il navigatore scelto, con la strada già avviata; se manca, quello che c'è. */
+    static void parti(Context c, double la, double lo, String nome) {
+        String m = la + "," + lo;
+        boolean waze = Dati.profilo(c).optString("navigatore", "maps").equals("waze");
+        Intent[] prove = {
+                new Intent(Intent.ACTION_VIEW, Uri.parse(waze ? "waze://?ll=" + m + "&navigate=yes" : "google.navigation:q=" + m)).setPackage(waze ? "com.waze" : "com.google.android.apps.maps"),
+                naviga(la, lo, nome), new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + m))};
+        for (Intent i : prove)
+            try {
+                c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (RuntimeException e) {
+                // quel navigatore non c'è: si prova il prossimo
+            }
+    }
+
+    /** Mostra il punto sulla mappa che usi di solito. */
     static Intent naviga(double la, double lo, String nome) {
         return new Intent(Intent.ACTION_VIEW, Uri.parse("geo:" + la + "," + lo + "?q=" + la + "," + lo + "(" + Uri.encode(nome) + ")")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
@@ -190,6 +247,8 @@ public class GuidaService extends Service implements LocationListener {
 
     @Override
     public void onDestroy() {
+        qui = null;
+        Conferma.chiudi();
         if (lm != null) lm.removeUpdates(this);
         if (h != null) h.removeCallbacksAndMessages(null);
         if (thread != null) thread.quitSafely();
