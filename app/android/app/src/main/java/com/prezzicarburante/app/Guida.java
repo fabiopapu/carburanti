@@ -58,7 +58,7 @@ final class Guida {
             partito = true;
             if (p == null || velocita < 19) {
                 if (s.allaPartenza) partenza(la, lo);
-                zitto = ora + PAUSA;
+                if (proposta != null) zitto = ora + PAUSA; // se non ha proposto niente, può farlo subito per strada
             }
         }
         if (meta != null) {
