@@ -1,0 +1,28 @@
+name: Prendi l'icona della web app dal sito
+on:
+  push:
+    branches: [app-android]
+    paths: ['.github/workflows/app-icona.yml']
+permissions:
+  contents: write
+jobs:
+  icona:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir i && cd i && python3 - <<'P'
+          import json,re,urllib.request,urllib.parse
+          B="https://prezzicarburante.com/"
+          def g(u): return urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"OsservaCarburanti-build"})).read()
+          h=g(B).decode(); u=[x for x in re.findall(r'<link[^>]+rel="(?:manifest|icon|apple-touch-icon|shortcut icon)"[^>]*>',h)]; print(u)
+          for t in u:
+              p=re.search(r'href="([^"]+)"',t).group(1)
+              if p.startswith("data:"): open("data.txt","w").write(p); continue
+              d=g(urllib.parse.urljoin(B,p)); open(p.strip("/").replace("/","_").split("?")[0],"wb").write(d)
+              if "manifest" in t:
+                  m=json.loads(d); print(json.dumps(m,ensure_ascii=False))
+                  for k in m.get("icons",[]):
+                      open("m_"+k["sizes"]+"_"+k.get("purpose","any").replace(" ","-")+"."+k["src"].split("?")[0].split(".")[-1],"wb").write(g(urllib.parse.urljoin(urllib.parse.urljoin(B,p),k["src"])))
+          P
+          ls -la; git init -q && git add . && git -c user.name=prova -c user.email=prova@localhost commit -qm icona
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/app-icona
